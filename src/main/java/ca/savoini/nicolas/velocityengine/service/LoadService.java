@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 /**
  * Decides and records one load attempt. Knows nothing about where the load came from
  * (file, API): callers pass a validated {@link LoadRequest}.
@@ -25,21 +27,44 @@ public class LoadService {
 	private final CustomerRepository customerRepository;
 	private final FundLoadRepository fundLoadRepository;
 
+	/**
+	 * Decides one load attempt.
+	 *
+	 * @return the decision, or empty when the load is a duplicate (same load id already
+	 * decided for this customer): duplicates are recorded as IGNORED and get no response
+	 */
 	@Transactional
-	public LoadResponse process(LoadRequest loadRequest) {
+	public Optional<LoadResponse> process(LoadRequest loadRequest) {
 
 		Customer customer = findOrCreateCustomer(loadRequest.customerId());
+		if (isDuplicate(customer, loadRequest)) {
+			saveLoad(customer, loadRequest, LoadStatus.IGNORED);
+			log.info("Duplicate load ignored [loadId={}, customerId={}]",
+					loadRequest.loadId(), loadRequest.customerId());
+			return Optional.empty();
+		}
+		saveLoad(customer, loadRequest, LoadStatus.ACCEPTED);
+		log.info("Load accepted [loadId={}, customerId={}, loadAmount={}]",
+				loadRequest.loadId(), loadRequest.customerId(), loadRequest.loadAmount());
+		return Optional.of(new LoadResponse(loadRequest.loadId(), loadRequest.customerId(), true));
+	}
+
+	private boolean isDuplicate(Customer customer, LoadRequest loadRequest) {
+
+		return fundLoadRepository.existsByCustomerIdAndLoadIdAndStatusNot(
+				customer.getId(), loadRequest.loadId(), LoadStatus.IGNORED);
+	}
+
+	private void saveLoad(Customer customer, LoadRequest loadRequest, LoadStatus status) {
+
 		fundLoadRepository.save(FundLoad.builder()
 				.spanId(TraceContext.currentSpanId())
 				.loadId(loadRequest.loadId())
 				.customerId(customer.getId())
 				.loadAmount(loadRequest.loadAmount())
 				.loadTime(loadRequest.loadTime())
-				.status(LoadStatus.ACCEPTED)
+				.status(status)
 				.build());
-		log.info("Load accepted [loadId={}, customerId={}, loadAmount={}]",
-				loadRequest.loadId(), loadRequest.customerId(), loadRequest.loadAmount());
-		return new LoadResponse(loadRequest.loadId(), loadRequest.customerId(), true);
 	}
 
 	private Customer findOrCreateCustomer(String customerId) {

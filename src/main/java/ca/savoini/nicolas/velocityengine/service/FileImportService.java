@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Processes an uploaded file of load attempts, one JSON payload per line, and records
@@ -39,7 +40,7 @@ public class FileImportService {
 	private final LoadService loadService;
 
 	/**
-	 * @return one response per processed line, in input order (invalid lines produce none)
+	 * @return one response per processed line, in input order (invalid lines and ignored duplicates produce none)
 	 */
 	public List<LoadResponse> importFile(MultipartFile file) {
 
@@ -52,11 +53,11 @@ public class FileImportService {
 				fileImport.getId(), fileImport.getFileName());
 		try {
 			ImportProgress progress = processLines(file, fileImport.getId());
-			fileImport.complete(progress.totalLines, progress.acceptedCount, progress.deniedCount, 0,
-					progress.errorCount, Instant.now());
+			fileImport.complete(progress.totalLines, progress.acceptedCount, progress.deniedCount,
+					progress.ignoredCount, progress.errorCount, Instant.now());
 			fileImportRepository.save(fileImport);
-			log.info("File import completed [fileImportId={}, totalLines={}, accepted={}, denied={}, errors={}]",
-					fileImport.getId(), progress.totalLines, progress.acceptedCount, progress.deniedCount, progress.errorCount);
+			log.info("File import completed [fileImportId={}, totalLines={}, accepted={}, denied={}, ignored={}, errors={}]",
+					fileImport.getId(), progress.totalLines, progress.acceptedCount, progress.deniedCount, progress.ignoredCount, progress.errorCount);
 			return progress.loadResponses;
 		} catch (IOException exception) {
 			markFailed(fileImport, exception);
@@ -88,7 +89,12 @@ public class FileImportService {
 	private void processLine(String line, int lineNumber, Long fileImportId, ImportProgress progress) {
 
 		try {
-			LoadResponse loadResponse = loadService.process(loadRequestParser.parse(line));
+			Optional<LoadResponse> decision = loadService.process(loadRequestParser.parse(line));
+			if (decision.isEmpty()) {
+				progress.ignoredCount++;
+				return;
+			}
+			LoadResponse loadResponse = decision.get();
 			progress.loadResponses.add(loadResponse);
 			if (loadResponse.accepted()) {
 				progress.acceptedCount++;
@@ -116,6 +122,7 @@ public class FileImportService {
 		private int totalLines;
 		private int acceptedCount;
 		private int deniedCount;
+		private int ignoredCount;
 		private int errorCount;
 	}
 }

@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -98,8 +99,8 @@ class FileImportServiceTest {
 		LoadRequest secondRequest = loadRequest("2");
 		when(loadRequestParser.parse("line one")).thenReturn(firstRequest);
 		when(loadRequestParser.parse("line two")).thenReturn(secondRequest);
-		when(loadService.process(firstRequest)).thenReturn(new LoadResponse("1", "528", true));
-		when(loadService.process(secondRequest)).thenReturn(new LoadResponse("2", "528", false));
+		when(loadService.process(firstRequest)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
+		when(loadService.process(secondRequest)).thenReturn(Optional.of(new LoadResponse("2", "528", false)));
 
 		List<LoadResponse> loadResponses = fileImportService.importFile(file("input.txt", "line one\nline two\n"));
 
@@ -112,11 +113,31 @@ class FileImportServiceTest {
 	}
 
 	@Test
+	void ignoredDuplicateIsCountedAndGetsNoResponse() {
+
+		LoadRequest firstRequest = loadRequest("1");
+		LoadRequest duplicateRequest = loadRequest("1");
+		when(loadRequestParser.parse("line one")).thenReturn(firstRequest);
+		when(loadRequestParser.parse("line one again")).thenReturn(duplicateRequest);
+		when(loadService.process(firstRequest))
+				.thenReturn(Optional.of(new LoadResponse("1", "528", true)))
+				.thenReturn(Optional.empty());
+
+		List<LoadResponse> loadResponses = fileImportService.importFile(file("input.txt", "line one\nline one again\n"));
+
+		FileImport fileImport = lastSavedFileImport();
+		assertThat(loadResponses).containsExactly(new LoadResponse("1", "528", true));
+		assertThat(fileImport.getTotalLines()).isEqualTo(2);
+		assertThat(fileImport.getAcceptedCount()).isEqualTo(1);
+		assertThat(fileImport.getIgnoredCount()).isEqualTo(1);
+	}
+
+	@Test
 	void blankLinesAreSkippedAndNotCounted() {
 
 		LoadRequest loadRequest = loadRequest("1");
 		when(loadRequestParser.parse("line one")).thenReturn(loadRequest);
-		when(loadService.process(loadRequest)).thenReturn(new LoadResponse("1", "528", true));
+		when(loadService.process(loadRequest)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
 
 		fileImportService.importFile(file("input.txt", "\n   \nline one\n\n"));
 
@@ -130,7 +151,7 @@ class FileImportServiceTest {
 		LoadRequest validRequest = loadRequest("2");
 		when(loadRequestParser.parse("bad line")).thenThrow(new InvalidLoadRequestException("Load request is not valid JSON"));
 		when(loadRequestParser.parse("good line")).thenReturn(validRequest);
-		when(loadService.process(validRequest)).thenReturn(new LoadResponse("2", "528", true));
+		when(loadService.process(validRequest)).thenReturn(Optional.of(new LoadResponse("2", "528", true)));
 
 		List<LoadResponse> loadResponses = fileImportService.importFile(file("input.txt", "bad line\ngood line\n"));
 

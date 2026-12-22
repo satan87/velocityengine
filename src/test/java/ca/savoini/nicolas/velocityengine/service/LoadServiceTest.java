@@ -103,9 +103,34 @@ class LoadServiceTest {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 
-		LoadResponse loadResponse = loadService.process(LOAD_REQUEST);
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
 
-		assertThat(loadResponse).isEqualTo(new LoadResponse("15887", "528", true));
+		assertThat(loadResponse).contains(new LoadResponse("15887", "528", true));
+	}
+
+	@Test
+	void duplicateIsCheckedAgainstDecidedLoadsOfTheSameCustomer() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+
+		loadService.process(LOAD_REQUEST);
+
+		verify(fundLoadRepository).existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED);
+	}
+
+	@Test
+	void duplicateIsSavedAsIgnoredAndGetsNoResponse() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+		when(fundLoadRepository.existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED)).thenReturn(true);
+
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+
+		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
+		verify(fundLoadRepository).save(savedLoad.capture());
+		assertThat(loadResponse).isEmpty();
+		assertThat(savedLoad.getValue().getStatus()).isEqualTo(LoadStatus.IGNORED);
+		assertThat(savedLoad.getValue().getLoadAmount()).isEqualByComparingTo("3318.47");
 	}
 
 	private static Customer customer(Long id, String customerId) {
