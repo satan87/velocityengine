@@ -103,7 +103,8 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 		return Stream.of(
 				Arguments.of("LOAD_EMPTY_FILE", "input_empty_file.txt", 200),
 				Arguments.of("LOAD_ONE_VALID_LOAD", "input_one_valid_load.txt", 200),
-				Arguments.of("LOAD_DUPLICATE_ID_SAME_CUSTOMER", "input_duplicate_id_same_customer.txt", 200)
+				Arguments.of("LOAD_DUPLICATE_ID_SAME_CUSTOMER", "input_duplicate_id_same_customer.txt", 200),
+				Arguments.of("LOAD_DAILY_COUNT_EXCEEDED", "input_daily_count_exceeded.txt", 200)
 		);
 	}
 

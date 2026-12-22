@@ -4,6 +4,7 @@ import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
 import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
 import ca.savoini.nicolas.velocityengine.entity.Customer;
 import ca.savoini.nicolas.velocityengine.entity.FundLoad;
+import ca.savoini.nicolas.velocityengine.enums.DenialReason;
 import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
 import ca.savoini.nicolas.velocityengine.repository.CustomerRepository;
 import ca.savoini.nicolas.velocityengine.repository.FundLoadRepository;
@@ -26,9 +27,13 @@ public class LoadService {
 
 	private final CustomerRepository customerRepository;
 	private final FundLoadRepository fundLoadRepository;
+	private final VelocityLimitService velocityLimitService;
 
 	/**
 	 * Decides one load attempt.
+	 *
+	 * Steps: lock or create the customer, ignore duplicates, check the velocity limits,
+	 * then record the load as ACCEPTED or DENIED.
 	 *
 	 * @return the decision, or empty when the load is a duplicate (same load id already
 	 * decided for this customer): duplicates are recorded as IGNORED and get no response
@@ -38,12 +43,19 @@ public class LoadService {
 
 		Customer customer = findOrCreateCustomer(loadRequest.customerId());
 		if (isDuplicate(customer, loadRequest)) {
-			saveLoad(customer, loadRequest, LoadStatus.IGNORED);
+			saveLoad(customer, loadRequest, LoadStatus.IGNORED, null);
 			log.info("Duplicate load ignored [loadId={}, customerId={}]",
 					loadRequest.loadId(), loadRequest.customerId());
 			return Optional.empty();
 		}
-		saveLoad(customer, loadRequest, LoadStatus.ACCEPTED);
+		Optional<DenialReason> denialReason = velocityLimitService.findDenialReason(customer.getId(), loadRequest);
+		if (denialReason.isPresent()) {
+			saveLoad(customer, loadRequest, LoadStatus.DENIED, denialReason.get());
+			log.info("Load denied [loadId={}, customerId={}, loadAmount={}, denialReason={}]",
+					loadRequest.loadId(), loadRequest.customerId(), loadRequest.loadAmount(), denialReason.get());
+			return Optional.of(new LoadResponse(loadRequest.loadId(), loadRequest.customerId(), false));
+		}
+		saveLoad(customer, loadRequest, LoadStatus.ACCEPTED, null);
 		log.info("Load accepted [loadId={}, customerId={}, loadAmount={}]",
 				loadRequest.loadId(), loadRequest.customerId(), loadRequest.loadAmount());
 		return Optional.of(new LoadResponse(loadRequest.loadId(), loadRequest.customerId(), true));
@@ -55,7 +67,7 @@ public class LoadService {
 				customer.getId(), loadRequest.loadId(), LoadStatus.IGNORED);
 	}
 
-	private void saveLoad(Customer customer, LoadRequest loadRequest, LoadStatus status) {
+	private void saveLoad(Customer customer, LoadRequest loadRequest, LoadStatus status, DenialReason denialReason) {
 
 		fundLoadRepository.save(FundLoad.builder()
 				.spanId(TraceContext.currentSpanId())
@@ -64,6 +76,7 @@ public class LoadService {
 				.loadAmount(loadRequest.loadAmount())
 				.loadTime(loadRequest.loadTime())
 				.status(status)
+				.denialReason(denialReason)
 				.build());
 	}
 

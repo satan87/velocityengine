@@ -4,6 +4,7 @@ import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
 import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
 import ca.savoini.nicolas.velocityengine.entity.Customer;
 import ca.savoini.nicolas.velocityengine.entity.FundLoad;
+import ca.savoini.nicolas.velocityengine.enums.DenialReason;
 import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
 import ca.savoini.nicolas.velocityengine.repository.CustomerRepository;
 import ca.savoini.nicolas.velocityengine.repository.FundLoadRepository;
@@ -40,6 +41,9 @@ class LoadServiceTest {
 
 	@Mock
 	private FundLoadRepository fundLoadRepository;
+
+	@Mock
+	private VelocityLimitService velocityLimitService;
 
 	@InjectMocks
 	private LoadService loadService;
@@ -131,6 +135,32 @@ class LoadServiceTest {
 		assertThat(loadResponse).isEmpty();
 		assertThat(savedLoad.getValue().getStatus()).isEqualTo(LoadStatus.IGNORED);
 		assertThat(savedLoad.getValue().getLoadAmount()).isEqualByComparingTo("3318.47");
+	}
+
+	@Test
+	void loadBreakingALimitIsSavedAsDeniedWithTheReason() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+		when(velocityLimitService.findDenialReason(10L, LOAD_REQUEST)).thenReturn(Optional.of(DenialReason.DAILY_COUNT));
+
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+
+		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
+		verify(fundLoadRepository).save(savedLoad.capture());
+		assertThat(loadResponse).contains(new LoadResponse("15887", "528", false));
+		assertThat(savedLoad.getValue().getStatus()).isEqualTo(LoadStatus.DENIED);
+		assertThat(savedLoad.getValue().getDenialReason()).isEqualTo(DenialReason.DAILY_COUNT);
+	}
+
+	@Test
+	void duplicateIsNotCheckedAgainstLimits() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+		when(fundLoadRepository.existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED)).thenReturn(true);
+
+		loadService.process(LOAD_REQUEST);
+
+		verify(velocityLimitService, never()).findDenialReason(any(), any());
 	}
 
 	private static Customer customer(Long id, String customerId) {
