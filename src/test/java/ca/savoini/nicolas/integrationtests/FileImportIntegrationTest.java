@@ -16,11 +16,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import javax.sql.DataSource;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -38,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>{@code SQL_Prepare_*.sql}: run before the HTTP call;</li>
  *   <li>the input file to upload;</li>
+ *   <li>{@code expected_output.txt} (optional): the expected response body, compared line by line;</li>
  *   <li>{@code SQL_Assert_*.properties}: a {@code query} returning one value, and the expected {@code result};</li>
  *   <li>{@code SQL_Cleaning_*.sql}: always run at the end, to put the database back as it was.</li>
  * </ul>
@@ -48,6 +51,7 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 
 	private static final String FILE_IMPORT_URL = "/api/file/file-import";
 	private static final String SCENARIO_ROOT = "classpath:integration-test/";
+	private static final String EXPECTED_OUTPUT_FILE = "expected_output.txt";
 
 	private final ResourcePatternResolver resourceResolver = new PathMatchingResourcePatternResolver();
 
@@ -83,8 +87,10 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 			Resource inputFile = resourceResolver.getResource(scenarioPath + inputFileName);
 			MockMultipartFile file = new MockMultipartFile("file", inputFileName,
 					MediaType.TEXT_PLAIN_VALUE, inputFile.getContentAsByteArray());
-			mockMvc.perform(multipart(FILE_IMPORT_URL).file(file))
-					.andExpect(status().is(expectedHttpStatus));
+			MvcResult result = mockMvc.perform(multipart(FILE_IMPORT_URL).file(file))
+					.andExpect(status().is(expectedHttpStatus))
+					.andReturn();
+			assertExpectedOutput(scenarioPath + EXPECTED_OUTPUT_FILE, result.getResponse().getContentAsString(StandardCharsets.UTF_8));
 			runAsserts(scenarioPath + "SQL_Assert_*.properties");
 		} finally {
 			runScripts(scenarioPath + "SQL_Cleaning_*.sql");
@@ -105,6 +111,30 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 		for (Resource script : sortedResources(pattern)) {
 			new ResourceDatabasePopulator(script).execute(dataSource);
 		}
+	}
+
+	/**
+	 * Compares the response body with {@code expected_output.txt}, line by line, when the
+	 * scenario has one. Trailing empty lines are ignored on both sides.
+	 */
+	private void assertExpectedOutput(String location, String responseBody) throws IOException {
+
+		Resource expectedOutputFile = resourceResolver.getResource(location);
+		if (!expectedOutputFile.exists()) {
+			return;
+		}
+		List<String> expectedLines = nonEmptyLines(expectedOutputFile.getContentAsString(StandardCharsets.UTF_8));
+		List<String> actualLines = nonEmptyLines(responseBody);
+		log.info("Expected output check [file={}, expectedLines={}, actualLines={}]", expectedOutputFile.getFilename(), expectedLines.size(), actualLines.size());
+		assertThat(actualLines).as(expectedOutputFile.getFilename()).containsExactlyElementsOf(expectedLines);
+	}
+
+	private static List<String> nonEmptyLines(String content) {
+
+		return content.lines()
+				.map(String::strip)
+				.filter(line -> !line.isEmpty())
+				.toList();
 	}
 
 	private void runAsserts(String pattern) throws IOException {

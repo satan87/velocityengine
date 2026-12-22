@@ -11,6 +11,13 @@ reviewer explicitly agrees to an exception.
 - Lombok for boilerplate (see restrictions below).
 - Tests run against PostgreSQL in Docker via Testcontainers: Docker must be running.
 
+## Git workflow
+
+- Never commit directly to `main`. One branch per feature or step, named
+  `feature/<short-description>` (e.g. `feature/duplicates`, `feature/daily-count-limit`).
+- A branch is merged into `main` only after review, with its unit and integration tests passing.
+- A step that depends on an unmerged step branches from it; merge them in order.
+
 ## Naming
 
 - Java variables, fields and parameters use full words, no abbreviations:

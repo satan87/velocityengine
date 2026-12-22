@@ -29,11 +29,20 @@ change the runner, unless asked.
 | --- | --- | --- |
 | `SQL_Prepare_NN_<description>.sql` | before the HTTP call | SQL that sets up data (optional) |
 | input file, e.g. `input_<description>.txt` | uploaded to `POST /api/file/file-import` | one JSON load attempt per line |
+| `expected_output.txt` (optional) | after the HTTP call | expected response body, one JSON line per processed load, compared line by line |
 | `SQL_Assert_NN_<description>.properties` | after the HTTP call | `query=` returning exactly one value, `result=` the expected value |
 | `SQL_Cleaning_NN_<description>.sql` | always, at the end (even if an assert fails) | SQL that puts the database back as it was |
 
 - `NN` is a two-digit order (`01`, `02`, ...). Files of the same kind run in file name order.
 - `<description>` is short snake_case naming what the file does (`file_import`, `customer`, `fund_load`).
+
+### Expected output
+
+- One line per load that gets a response, in input order, exactly as the API writes it:
+  `{"id":"15887","customer_id":"528","accepted":true}` (property order: `id`, `customer_id`, `accepted`).
+- Ignored duplicates and invalid lines produce no line.
+- An empty file means "the response body is empty". No file means "the body is not checked".
+- Trailing empty lines are ignored.
 
 ### Assert file format
 
@@ -64,11 +73,12 @@ result=3
    `{"id":"15887","customer_id":"528","load_amount":"$3318.47","time":"2000-01-01T00:00:00Z"}`.
    An empty scenario uses an empty file.
 4. Add `SQL_Prepare_*` files only if the scenario needs existing data.
-5. Add one `SQL_Assert_*` file per check, numbered in reading order.
-6. Add `SQL_Cleaning_*` files covering everything created.
-7. Register the scenario in the `scenarios()` method source of `FileImportIntegrationTest`:
+5. Add `expected_output.txt` with the expected response lines (empty file if no line is expected).
+6. Add one `SQL_Assert_*` file per check, numbered in reading order.
+7. Add `SQL_Cleaning_*` files covering everything created.
+8. Register the scenario in the `scenarios()` method source of `FileImportIntegrationTest`:
    `Arguments.of("<SCENARIO_FOLDER>", "<input file name>", <expected HTTP status>)`.
-8. Tell the user how to run it (run `FileImportIntegrationTest`; each scenario appears under its
+9. Tell the user how to run it (run `FileImportIntegrationTest`; each scenario appears under its
    folder name) and list the files created.
 
 ## Steps: update a scenario
@@ -76,7 +86,7 @@ result=3
 1. Read every file in the scenario folder and its `scenarios()` entry first.
 2. Change only what was asked. Keep existing numbering; insert new files with the next free number,
    or renumber only if the user asks.
-3. If the input file changes, review the asserts and the cleaning scripts so they still match.
+3. If the input file changes, review `expected_output.txt`, the asserts and the cleaning scripts so they still match.
 4. If the folder or input file is renamed, update the `scenarios()` entry and any `file_name` filters.
 
 ## Steps: remove a scenario
