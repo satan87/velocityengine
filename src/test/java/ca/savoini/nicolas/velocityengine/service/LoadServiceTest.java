@@ -1,0 +1,115 @@
+package ca.savoini.nicolas.velocityengine.service;
+
+import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
+import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
+import ca.savoini.nicolas.velocityengine.entity.Customer;
+import ca.savoini.nicolas.velocityengine.entity.FundLoad;
+import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
+import ca.savoini.nicolas.velocityengine.repository.CustomerRepository;
+import ca.savoini.nicolas.velocityengine.repository.FundLoadRepository;
+import ca.savoini.nicolas.velocityengine.tracing.TraceContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class LoadServiceTest {
+
+	private static final String SPAN_ID = "span-1";
+	private static final LoadRequest LOAD_REQUEST = new LoadRequest(
+			"15887", "528", new BigDecimal("3318.47"), Instant.parse("2000-01-01T00:00:00Z"));
+
+	@Mock
+	private CustomerRepository customerRepository;
+
+	@Mock
+	private FundLoadRepository fundLoadRepository;
+
+	@InjectMocks
+	private LoadService loadService;
+
+	@BeforeEach
+	void setUp() {
+
+		MDC.put(TraceContext.SPAN_ID_KEY, SPAN_ID);
+	}
+
+	@AfterEach
+	void clearMdc() {
+
+		MDC.clear();
+	}
+
+	@Test
+	void newCustomerIsCreated() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.empty());
+		when(customerRepository.save(any(Customer.class))).thenReturn(customer(10L, "528"));
+
+		loadService.process(LOAD_REQUEST);
+
+		ArgumentCaptor<Customer> savedCustomer = ArgumentCaptor.forClass(Customer.class);
+		verify(customerRepository).save(savedCustomer.capture());
+		assertThat(savedCustomer.getValue().getCustomerId()).isEqualTo("528");
+	}
+
+	@Test
+	void existingCustomerIsReused() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+
+		loadService.process(LOAD_REQUEST);
+
+		verify(customerRepository, never()).save(any(Customer.class));
+	}
+
+	@Test
+	void loadIsSavedAsAcceptedWithRequestValuesAndSpanId() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+
+		loadService.process(LOAD_REQUEST);
+
+		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
+		verify(fundLoadRepository).save(savedLoad.capture());
+		FundLoad fundLoad = savedLoad.getValue();
+		assertThat(fundLoad.getSpanId()).isEqualTo(SPAN_ID);
+		assertThat(fundLoad.getLoadId()).isEqualTo("15887");
+		assertThat(fundLoad.getCustomerId()).isEqualTo(10L);
+		assertThat(fundLoad.getLoadAmount()).isEqualByComparingTo("3318.47");
+		assertThat(fundLoad.getLoadTime()).isEqualTo(Instant.parse("2000-01-01T00:00:00Z"));
+		assertThat(fundLoad.getStatus()).isEqualTo(LoadStatus.ACCEPTED);
+		assertThat(fundLoad.getDenialReason()).isNull();
+	}
+
+	@Test
+	void responseIsAccepted() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+
+		LoadResponse loadResponse = loadService.process(LOAD_REQUEST);
+
+		assertThat(loadResponse).isEqualTo(new LoadResponse("15887", "528", true));
+	}
+
+	private static Customer customer(Long id, String customerId) {
+
+		return Customer.builder().id(id).customerId(customerId).build();
+	}
+}

@@ -1,0 +1,90 @@
+---
+name: velocity-engine-integration-test
+description: Create or update a data-driven integration test scenario for the Velocity Engine file import (folder of input file, SQL prepare/assert/cleaning files, method source entry).
+---
+
+# Velocity Engine: create or update an integration test scenario
+
+Use this when asked to add, change or remove a file import integration test in the
+`velocityengine` project. Scenarios are data-driven: one folder per scenario, run by
+`FileImportIntegrationTest`.
+
+Work one step at a time and let the user review: do not create several scenarios, or
+change the runner, unless asked.
+
+## Where things live
+
+- Runner: `src/test/java/ca/savoini/nicolas/integrationtests/FileImportIntegrationTest.java`
+  (extends `AbstractIntegrationTest`: full Spring context, `integration-test` profile,
+  PostgreSQL via Testcontainers).
+- Scenarios: `src/test/resources/integration-test/<SCENARIO_FOLDER>/`
+  - root folder name is lowercase: `integration-test`;
+  - scenario folder names are UPPER_SNAKE_CASE, describing the case, e.g. `LOAD_EMPTY_FILE`,
+    `LOAD_DUPLICATE_ID_SAME_CUSTOMER`, `LOAD_DAILY_AMOUNT_EXCEEDED`.
+- Project rules: read `AGENTS.md` at the project root first and follow it.
+
+## Files in a scenario folder
+
+| File | When it runs | Content |
+| --- | --- | --- |
+| `SQL_Prepare_NN_<description>.sql` | before the HTTP call | SQL that sets up data (optional) |
+| input file, e.g. `input_<description>.txt` | uploaded to `POST /api/file/file-import` | one JSON load attempt per line |
+| `SQL_Assert_NN_<description>.properties` | after the HTTP call | `query=` returning exactly one value, `result=` the expected value |
+| `SQL_Cleaning_NN_<description>.sql` | always, at the end (even if an assert fails) | SQL that puts the database back as it was |
+
+- `NN` is a two-digit order (`01`, `02`, ...). Files of the same kind run in file name order.
+- `<description>` is short snake_case naming what the file does (`file_import`, `customer`, `fund_load`).
+
+### Assert file format
+
+```properties
+# What this checks, in one line
+query=SELECT COUNT(*) FROM fund_load WHERE status = 'ACCEPTED'
+result=3
+```
+
+- The query returns a single row with a single column; the comparison is on the string value.
+- One check per file. Prefer `COUNT(*)` or a single scalar; filter on values specific to the
+  scenario (e.g. `file_name = 'input_<description>.txt'`) so scenarios cannot interfere.
+- Booleans compare as Postgres strings (`t` / `f`); amounts as `NUMERIC(19,2)` strings (`3318.47`).
+- The runner logs every assert on one line: file, query, result and expected result.
+
+### Cleaning rules
+
+- Cleaning must remove everything the scenario created: rows from prepare scripts and rows
+  created by the import itself.
+- Delete children before parents (foreign keys): `fund_load` before `customer`; `file_import` independently.
+- Scope deletes to the scenario (file name, customer ids used in the input) rather than truncating tables.
+
+## Steps: create a scenario
+
+1. Agree with the user on the case to test and the expected outcome (HTTP status, rows created).
+2. Create the folder `src/test/resources/integration-test/<SCENARIO_FOLDER>/`.
+3. Add the input file. Use the payload format from the brief, one JSON object per line:
+   `{"id":"15887","customer_id":"528","load_amount":"$3318.47","time":"2000-01-01T00:00:00Z"}`.
+   An empty scenario uses an empty file.
+4. Add `SQL_Prepare_*` files only if the scenario needs existing data.
+5. Add one `SQL_Assert_*` file per check, numbered in reading order.
+6. Add `SQL_Cleaning_*` files covering everything created.
+7. Register the scenario in the `scenarios()` method source of `FileImportIntegrationTest`:
+   `Arguments.of("<SCENARIO_FOLDER>", "<input file name>", <expected HTTP status>)`.
+8. Tell the user how to run it (run `FileImportIntegrationTest`; each scenario appears under its
+   folder name) and list the files created.
+
+## Steps: update a scenario
+
+1. Read every file in the scenario folder and its `scenarios()` entry first.
+2. Change only what was asked. Keep existing numbering; insert new files with the next free number,
+   or renumber only if the user asks.
+3. If the input file changes, review the asserts and the cleaning scripts so they still match.
+4. If the folder or input file is renamed, update the `scenarios()` entry and any `file_name` filters.
+
+## Steps: remove a scenario
+
+Remove the `scenarios()` entry and the scenario folder. Ask before deleting files.
+
+## Do not
+
+- Do not change `FileImportIntegrationTest` (runner logic, assert format) unless asked.
+- Do not put Java assertions in scenarios: checks belong in `SQL_Assert_*` files.
+- Do not leave data behind: a scenario that passes must leave the database as it found it.
