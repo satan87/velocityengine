@@ -1,0 +1,5 @@
+{"id":"1301","customer_id":"930","accepted":true}
+{"id":"1302","customer_id":"930","accepted":false}
+{"id":"1303","customer_id":"930","accepted":true}
+{"id":"1304","customer_id":"930","accepted":true}
+{"id":"1305","customer_id":"930","accepted":true}

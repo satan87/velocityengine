@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Repository
@@ -28,4 +29,21 @@ public interface FundLoadRepository extends JpaRepository<FundLoad, Long> {
 					@Param("status") LoadStatus status,
 					@Param("startInclusive") Instant startInclusive,
 					@Param("endExclusive") Instant endExclusive);
+
+	/**
+	 * Total amount of a customer's loads with the given status, in [startInclusive, endExclusive).
+	 * Returns null when there is no such load.
+	 */
+	@Query("""
+			SELECT SUM(fundLoad.loadAmount)
+			FROM FundLoad fundLoad
+			WHERE fundLoad.customerId = :customerId
+			  AND fundLoad.status = :status
+			  AND fundLoad.loadTime >= :startInclusive
+			  AND fundLoad.loadTime < :endExclusive
+			""")
+	BigDecimal sumLoadAmounts(@Param("customerId") Long customerId,
+							  @Param("status") LoadStatus status,
+							  @Param("startInclusive") Instant startInclusive,
+							  @Param("endExclusive") Instant endExclusive);
 }

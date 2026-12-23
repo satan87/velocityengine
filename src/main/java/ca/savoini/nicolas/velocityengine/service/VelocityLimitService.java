@@ -8,8 +8,10 @@ import ca.savoini.nicolas.velocityengine.repository.FundLoadRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -32,17 +34,29 @@ public class VelocityLimitService {
 	 */
 	public Optional<DenialReason> findDenialReason(Long customerId, LoadRequest loadRequest, VelocityLimits limits) {
 
-		if (exceedsDailyCount(customerId, loadRequest.loadTime(), limits.dailyCountLimit())) {
+		Instant startOfDay = loadRequest.loadTime().truncatedTo(ChronoUnit.DAYS);
+		Instant startOfNextDay = startOfDay.plus(1, ChronoUnit.DAYS);
+		if (exceedsDailyAmount(customerId, loadRequest.loadAmount(), startOfDay, startOfNextDay, limits.dailyAmountLimit())) {
+			return Optional.of(DenialReason.DAILY_AMOUNT);
+		}
+		// Weekly amount check goes here, between daily amount and daily count.
+		if (exceedsDailyCount(customerId, startOfDay, startOfNextDay, limits.dailyCountLimit())) {
 			return Optional.of(DenialReason.DAILY_COUNT);
 		}
 		return Optional.empty();
 	}
 
-	private boolean exceedsDailyCount(Long customerId, Instant loadTime, int dailyCountLimit) {
+	private boolean exceedsDailyAmount(Long customerId, BigDecimal loadAmount, Instant startOfDay, Instant startOfNextDay,
+									   BigDecimal dailyAmountLimit) {
 
-		Instant startOfDay = loadTime.truncatedTo(ChronoUnit.DAYS);
-		long acceptedLoadsToday = fundLoadRepository.countLoads(
-				customerId, LoadStatus.ACCEPTED, startOfDay, startOfDay.plus(1, ChronoUnit.DAYS));
+		BigDecimal acceptedAmountToday = Objects.requireNonNullElse(
+				fundLoadRepository.sumLoadAmounts(customerId, LoadStatus.ACCEPTED, startOfDay, startOfNextDay), BigDecimal.ZERO);
+		return acceptedAmountToday.add(loadAmount).compareTo(dailyAmountLimit) > 0;
+	}
+
+	private boolean exceedsDailyCount(Long customerId, Instant startOfDay, Instant startOfNextDay, int dailyCountLimit) {
+
+		long acceptedLoadsToday = fundLoadRepository.countLoads(customerId, LoadStatus.ACCEPTED, startOfDay, startOfNextDay);
 		return acceptedLoadsToday >= dailyCountLimit;
 	}
 }
