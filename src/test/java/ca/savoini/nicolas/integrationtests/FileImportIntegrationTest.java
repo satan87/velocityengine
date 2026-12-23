@@ -110,7 +110,8 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 				Arguments.of("LOAD_DAILY_AMOUNT_EXCEEDED_2", "input_daily_amount_exceeded_2.txt", 200),
 				Arguments.of("LOAD_DAILY_AMOUNT_EXCEEDED_3", "input_daily_amount_exceeded_3.txt", 200),
 				Arguments.of("LOAD_WEEKLY_AMOUNT_EXCEEDED", "input_weekly_amount_exceeded.txt", 200),
-				Arguments.of("LOAD_WEEKLY_AMOUNT_ACROSS_YEAR", "input_weekly_amount_across_year.txt", 200)
+				Arguments.of("LOAD_WEEKLY_AMOUNT_ACROSS_YEAR", "input_weekly_amount_across_year.txt", 200),
+				Arguments.of("LOAD_HOME_TASK_FULL_FILE", "input_home_task_full_file.txt", 200)
 		);
 	}
 
