@@ -43,4 +43,12 @@ class InboundRequestLogPropertiesTest {
 
 		assertThat(allApiCalls.isRecorded("/api/file/file-import")).isTrue();
 	}
+
+	@Test
+	void blankExcludedPrefixExcludesNothing() {
+
+		InboundRequestLogProperties blankExclusion = new InboundRequestLogProperties(List.of("/api/"), List.of(""));
+
+		assertThat(blankExclusion.isRecorded("/api/file/file-import")).isTrue();
+	}
 }

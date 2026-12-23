@@ -3,6 +3,8 @@ package ca.savoini.nicolas.velocityengine.requestlog;
 import ca.savoini.nicolas.velocityengine.entity.InboundRequestLog;
 import ca.savoini.nicolas.velocityengine.repository.InboundRequestLogRepository;
 import ca.savoini.nicolas.velocityengine.tracing.TraceContext;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,7 +13,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.MDC;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockMultipartHttpServletRequest;
+import org.springframework.mock.web.MockPart;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -22,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,7 +64,7 @@ class InboundRequestLogServiceTest {
 	@Test
 	void requestAndResponseAreRecordedInOneRow() {
 
-		inboundRequestLogService.saveRequestLog(request, bytes("{\"id\":\"1\"}"), 200, bytes("{\"accepted\":true}"), RECEIVED_AT);
+		inboundRequestLogService.saveRequestLog(request, bytes("{\"id\":\"1\"}"), null, 200, bytes("{\"accepted\":true}"), RECEIVED_AT);
 
 		InboundRequestLog inboundRequestLog = savedLog();
 		assertThat(inboundRequestLog.getTraceId()).isEqualTo("trace-1");
@@ -83,7 +90,7 @@ class InboundRequestLogServiceTest {
 		request.addHeader("X-Api-Key", "key-123");
 		request.addHeader("Accept", "application/json");
 
-		inboundRequestLogService.saveRequestLog(request, null, 200, null, RECEIVED_AT);
+		inboundRequestLogService.saveRequestLog(request, null, null, 200, null, RECEIVED_AT);
 
 		String requestHeaders = savedLog().getRequestHeaders();
 		assertThat(requestHeaders).doesNotContain("secret-token", "session=abc", "key-123");
@@ -93,7 +100,7 @@ class InboundRequestLogServiceTest {
 	@Test
 	void emptyBodiesAreRecordedAsNull() {
 
-		inboundRequestLogService.saveRequestLog(request, new byte[0], 204, new byte[0], RECEIVED_AT);
+		inboundRequestLogService.saveRequestLog(request, new byte[0], null, 204, new byte[0], RECEIVED_AT);
 
 		assertThat(savedLog().getRequestBody()).isNull();
 		assertThat(savedLog().getResponseBody()).isNull();
@@ -105,7 +112,7 @@ class InboundRequestLogServiceTest {
 		byte[] longBody = new byte[InboundRequestLogService.MAXIMUM_BODY_BYTES + 10];
 		Arrays.fill(longBody, (byte) 'a');
 
-		inboundRequestLogService.saveRequestLog(request, longBody, 200, null, RECEIVED_AT);
+		inboundRequestLogService.saveRequestLog(request, longBody, null, 200, null, RECEIVED_AT);
 
 		assertThat(savedLog().getRequestBody()).hasSize(InboundRequestLogService.MAXIMUM_BODY_BYTES);
 	}
@@ -115,7 +122,62 @@ class InboundRequestLogServiceTest {
 
 		when(inboundRequestLogRepository.save(any())).thenThrow(new IllegalStateException("database down"));
 
-		assertThatCode(() -> inboundRequestLogService.saveRequestLog(request, null, 200, null, RECEIVED_AT)).doesNotThrowAnyException();
+		assertThatCode(() -> inboundRequestLogService.saveRequestLog(request, null, null, 200, null, RECEIVED_AT)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void multipartSummaryIsStoredInsteadOfTheBody() {
+
+		inboundRequestLogService.saveRequestLog(request, bytes("raw multipart"), "{\"parts\":[]}", 200, null, RECEIVED_AT);
+
+		assertThat(savedLog().getRequestBody()).isEqualTo("{\"parts\":[]}");
+	}
+
+	@Test
+	void requestThatIsNotMultipartHasNoSummary() {
+
+		assertThat(inboundRequestLogService.summarizeMultipart(request)).isNull();
+	}
+
+	@Test
+	void multipartRequestIsSummarizedPartByPartWithoutTheContent() {
+
+		MockHttpServletRequest multipartRequest = new MockHttpServletRequest("POST", "/api/file/file-import");
+		multipartRequest.setContentType("multipart/form-data; boundary=abc");
+		MockPart file = new MockPart("file", "input.txt", bytes("{\"id\":\"secret-content\"}"));
+		file.getHeaders().setContentType(MediaType.TEXT_PLAIN);
+		multipartRequest.addPart(file);
+		multipartRequest.addPart(new MockPart("comment", bytes("hello")));
+
+		String summary = inboundRequestLogService.summarizeMultipart(multipartRequest);
+
+		assertThat(summary).isEqualTo("{\"parts\":["
+				+ "{\"name\":\"file\",\"fileName\":\"input.txt\",\"contentType\":\"text/plain\",\"sizeBytes\":23},"
+				+ "{\"name\":\"comment\",\"fileName\":null,\"contentType\":null,\"sizeBytes\":5}]}");
+		assertThat(summary).doesNotContain("secret-content");
+	}
+
+	@Test
+	void springMultipartFilesAreSummarizedWhenTheContainerExposesNoParts() {
+
+		MockMultipartHttpServletRequest multipartRequest = new MockMultipartHttpServletRequest();
+		multipartRequest.setContentType("multipart/form-data; boundary=abc");
+		multipartRequest.addFile(new MockMultipartFile("file", "input.txt", "text/plain", bytes("{\"id\":\"secret-content\"}")));
+
+		String summary = inboundRequestLogService.summarizeMultipart(multipartRequest);
+
+		assertThat(summary).isEqualTo("{\"parts\":["
+				+ "{\"name\":\"file\",\"fileName\":\"input.txt\",\"contentType\":\"text/plain\",\"sizeBytes\":23}]}");
+	}
+
+	@Test
+	void unreadablePartsGiveNoSummaryInsteadOfAnError() throws Exception {
+
+		HttpServletRequest failingRequest = mock(HttpServletRequest.class);
+		when(failingRequest.getContentType()).thenReturn("multipart/form-data; boundary=abc");
+		when(failingRequest.getParts()).thenThrow(new ServletException("file too large"));
+
+		assertThat(inboundRequestLogService.summarizeMultipart(failingRequest)).isNull();
 	}
 
 	private InboundRequestLog savedLog() {

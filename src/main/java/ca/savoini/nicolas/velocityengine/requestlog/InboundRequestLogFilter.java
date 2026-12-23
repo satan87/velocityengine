@@ -21,8 +21,13 @@ import java.time.Instant;
  * request has completed (request, response, duration).
  * <p>
  * Runs right after {@link ca.savoini.nicolas.velocityengine.tracing.TracingFilter}, so the trace
- * and span ids are available. The recorded paths come from {@link InboundRequestLogProperties}:
- * by default {@code /api/**}, except the file import ({@code /api/file/**}), which is not logged yet.
+ * and span ids are available. The recorded paths come from {@link InboundRequestLogProperties}
+ * (by default {@code /api/**}, file import included).
+ * <p>
+ * Multipart requests (file import): the raw body is never read here, since reading it would leave
+ * nothing for the container to parse into parts. A summary of the parts is logged instead, taken
+ * before the request is handled: the container parses the parts once and caches them, and Spring
+ * deletes the uploaded temporary files at the end of the request, before this filter finishes.
  */
 @Component
 @RequiredArgsConstructor
@@ -44,6 +49,7 @@ public class InboundRequestLogFilter extends OncePerRequestFilter {
 			throws ServletException, IOException {
 
 		Instant receivedAt = Instant.now();
+		String multipartSummary = inboundRequestLogService.summarizeMultipart(request);
 		ContentCachingRequestWrapper requestWrapper = new ContentCachingRequestWrapper(request, InboundRequestLogService.MAXIMUM_BODY_BYTES);
 		ContentCachingResponseWrapper responseWrapper = new ContentCachingResponseWrapper(response);
 		boolean failed = false;
@@ -54,7 +60,7 @@ public class InboundRequestLogFilter extends OncePerRequestFilter {
 			throw exception;
 		} finally {
 			int responseStatus = failed ? HttpStatus.INTERNAL_SERVER_ERROR.value() : responseWrapper.getStatus();
-			inboundRequestLogService.saveRequestLog(request, requestWrapper.getContentAsByteArray(),
+			inboundRequestLogService.saveRequestLog(request, requestWrapper.getContentAsByteArray(), multipartSummary,
 					responseStatus, responseWrapper.getContentAsByteArray(), receivedAt);
 			responseWrapper.copyBodyToResponse();
 		}

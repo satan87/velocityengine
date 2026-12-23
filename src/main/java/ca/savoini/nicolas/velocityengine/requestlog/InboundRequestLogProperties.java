@@ -22,8 +22,19 @@ public record InboundRequestLogProperties(
 
 	public InboundRequestLogProperties {
 
-		includedPathPrefixes = List.copyOf(Objects.requireNonNullElse(includedPathPrefixes, List.of()));
-		excludedPathPrefixes = List.copyOf(Objects.requireNonNullElse(excludedPathPrefixes, List.of()));
+		includedPathPrefixes = withoutBlanks(includedPathPrefixes);
+		excludedPathPrefixes = withoutBlanks(excludedPathPrefixes);
+	}
+
+	/**
+	 * Drops blank entries: an empty prefix would match every path, so an empty property
+	 * ({@code excluded-path-prefixes=}) would silently exclude everything.
+	 */
+	private static List<String> withoutBlanks(List<String> pathPrefixes) {
+
+		return Objects.requireNonNullElse(pathPrefixes, List.<String>of()).stream()
+				.filter(pathPrefix -> pathPrefix != null && !pathPrefix.isBlank())
+				.toList();
 	}
 
 	/** True when a request to this path is recorded. */

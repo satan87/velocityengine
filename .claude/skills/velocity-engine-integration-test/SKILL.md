@@ -53,17 +53,31 @@ result=3
 ```
 
 - The query returns a single row with a single column; the comparison is on the string value.
-- One check per file. Prefer `COUNT(*)` or a single scalar; filter on values specific to the
+- When a check covers several columns of one row, return them joined instead of a `COUNT(*)`, so a
+  failure shows which column differs:
+  `SELECT CONCAT_WS(' | ', response_status, COALESCE(request_body, '<null>')) FROM ... WHERE ...`
+  with `result=200 | {...}`. Show NULLs with `COALESCE(column, '<null>')` and trim trailing newlines
+  (`TRIM(BOTH E'\n' FROM column)`) so the result fits on one line.
+- One check per file. Prefer a single scalar; filter on values specific to the
   scenario (e.g. `file_name = 'input_<description>.txt'`) so scenarios cannot interfere.
 - Booleans compare as Postgres strings (`t` / `f`); amounts as `NUMERIC(19,2)` strings (`3318.47`).
 - The runner logs every assert on one line: file, query, result and expected result.
+
+### Request log
+
+- The runner sends the scenario folder name as the `trace_id` header, so folder names are
+  **36 characters at most**, and the file import's `inbound_request_log` row is found with
+  `trace_id = '<SCENARIO_FOLDER>'`. Its `request_body` is a summary of the multipart parts
+  (`name`, `fileName`, `contentType`, `sizeBytes`), never the file content.
+- Every file scenario cleans that row: `SQL_Cleaning_NN_inbound_request_log.sql` with
+  `DELETE FROM inbound_request_log WHERE trace_id = '<SCENARIO_FOLDER>';`.
 
 ### Cleaning rules
 
 - Cleaning must remove everything the scenario created: rows from prepare scripts and rows
   created by the import itself.
 - Delete children before parents (foreign keys): `fund_load` before `customer`, `customer` before a
-  test `velocity_limit_profile`; `file_import` independently.
+  test `velocity_limit_profile`; `file_import` and `inbound_request_log` independently.
 - Never delete or change the `DEFAULT` velocity limit profile (seeded by Flyway); create a
   dedicated test profile in a `SQL_Prepare_*` script instead.
 - Scope deletes to the scenario (file name, customer ids used in the input) rather than truncating tables.

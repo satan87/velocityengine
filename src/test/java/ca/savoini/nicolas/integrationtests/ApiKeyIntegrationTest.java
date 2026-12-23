@@ -89,11 +89,13 @@ class ApiKeyIntegrationTest extends AbstractIntegrationTest {
 
 		MockMultipartFile file = new MockMultipartFile("file", "input.txt", MediaType.TEXT_PLAIN_VALUE, VALID_LOAD.getBytes());
 
-		mockMvcWithoutApiKey.perform(multipart("/api/file/file-import").file(file))
+		mockMvcWithoutApiKey.perform(multipart("/api/file/file-import").file(file)
+						.header(TraceContext.TRACE_ID_HEADER, TRACE_ID_PREFIX + "FILE"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(content().string(""));
 
 		assertThat(customerCount()).isZero();
+		assertThat(loggedStatus(TRACE_ID_PREFIX + "FILE")).isEqualTo(401);
 	}
 
 	private Integer customerCount() {

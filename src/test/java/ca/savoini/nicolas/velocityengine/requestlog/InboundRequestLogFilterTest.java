@@ -22,9 +22,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class InboundRequestLogFilterTest {
@@ -43,7 +45,7 @@ class InboundRequestLogFilterTest {
 	void setUp() {
 
 		inboundRequestLogFilter = new InboundRequestLogFilter(inboundRequestLogService,
-				new InboundRequestLogProperties(List.of("/api/"), List.of("/api/file/")));
+				new InboundRequestLogProperties(List.of("/api/"), List.of()));
 		request = new MockHttpServletRequest("POST", "/api/load");
 		request.setContent(REQUEST_BODY.getBytes(StandardCharsets.UTF_8));
 		response = new MockHttpServletResponse();
@@ -56,7 +58,7 @@ class InboundRequestLogFilterTest {
 
 		ArgumentCaptor<byte[]> requestBody = ArgumentCaptor.forClass(byte[].class);
 		ArgumentCaptor<byte[]> responseBody = ArgumentCaptor.forClass(byte[].class);
-		verify(inboundRequestLogService).saveRequestLog(eq(request), requestBody.capture(), eq(201), responseBody.capture(), any(Instant.class));
+		verify(inboundRequestLogService).saveRequestLog(eq(request), requestBody.capture(), isNull(), eq(201), responseBody.capture(), any(Instant.class));
 		assertThat(new String(requestBody.getValue(), StandardCharsets.UTF_8)).isEqualTo(REQUEST_BODY);
 		assertThat(new String(responseBody.getValue(), StandardCharsets.UTF_8)).isEqualTo(RESPONSE_BODY);
 	}
@@ -78,15 +80,28 @@ class InboundRequestLogFilterTest {
 
 		assertThatThrownBy(() -> inboundRequestLogFilter.doFilter(request, response, failingChain))
 				.isInstanceOf(IllegalStateException.class);
-		verify(inboundRequestLogService).saveRequestLog(eq(request), any(byte[].class), eq(500), any(byte[].class), any(Instant.class));
+		verify(inboundRequestLogService).saveRequestLog(eq(request), any(byte[].class), isNull(), eq(500), any(byte[].class), any(Instant.class));
 	}
 
 	@Test
-	void fileImportIsNotRecorded() throws ServletException, IOException {
+	void multipartSummaryIsTakenBeforeTheRequestAndRecordedWithIt() throws Exception {
 
 		request.setRequestURI("/api/file/file-import");
+		when(inboundRequestLogService.summarizeMultipart(request)).thenReturn("{\"parts\":[]}");
 
 		inboundRequestLogFilter.doFilter(request, response, readBodyAndAnswer(200));
+
+		verify(inboundRequestLogService).saveRequestLog(eq(request), any(byte[].class), eq("{\"parts\":[]}"), eq(200), any(byte[].class), any(Instant.class));
+	}
+
+	@Test
+	void excludedPathIsNotRecorded() throws ServletException, IOException {
+
+		InboundRequestLogFilter filterExcludingFiles = new InboundRequestLogFilter(inboundRequestLogService,
+				new InboundRequestLogProperties(List.of("/api/"), List.of("/api/file/")));
+		request.setRequestURI("/api/file/file-import");
+
+		filterExcludingFiles.doFilter(request, response, readBodyAndAnswer(200));
 
 		verifyNoInteractions(inboundRequestLogService);
 	}
@@ -98,7 +113,7 @@ class InboundRequestLogFilterTest {
 
 		inboundRequestLogFilter.doFilter(request, response, readBodyAndAnswer(200));
 
-		verify(inboundRequestLogService, never()).saveRequestLog(any(), any(), anyInt(), any(), any());
+		verify(inboundRequestLogService, never()).saveRequestLog(any(), any(), any(), anyInt(), any(), any());
 	}
 
 	/** Reads the request body (as a controller would) and writes a response. */

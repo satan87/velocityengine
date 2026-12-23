@@ -1,5 +1,6 @@
 package ca.savoini.nicolas.integrationtests;
 
+import ca.savoini.nicolas.velocityengine.tracing.TraceContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -25,6 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>{@code SQL_Assert_*.properties}: a {@code query} returning one value, and the expected {@code result};</li>
  *   <li>{@code SQL_Cleaning_*.sql}: always run at the end, to put the database back as it was.</li>
  * </ul>
+ * The folder name is sent as the {@code trace_id} header, so asserts and cleaning find the
+ * scenario's {@code inbound_request_log} row with {@code trace_id = '<FOLDER>'} (36 characters at most).
  * Files of the same kind run in file name order ({@code _01}, {@code _02}, ...). The shared scenario
  * code lives in {@link AbstractIntegrationTest}.
  */
@@ -43,7 +46,8 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 			Resource inputFile = resourceResolver.getResource(scenarioPath + inputFileName);
 			MockMultipartFile file = new MockMultipartFile("file", inputFileName,
 					MediaType.TEXT_PLAIN_VALUE, inputFile.getContentAsByteArray());
-			MvcResult result = mockMvc.perform(multipart(FILE_IMPORT_URL).file(file))
+			MvcResult result = mockMvc.perform(multipart(FILE_IMPORT_URL).file(file)
+							.header(TraceContext.TRACE_ID_HEADER, folder))
 					.andExpect(status().is(expectedHttpStatus))
 					.andReturn();
 			assertExpectedOutput(scenarioPath + EXPECTED_OUTPUT_FILE, result.getResponse().getContentAsString(StandardCharsets.UTF_8));
