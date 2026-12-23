@@ -1,0 +1,7 @@
+{"id":"1501","customer_id":"932","load_amount":"$4000.00","time":"2000-01-03T08:00:00Z"}
+{"id":"1502","customer_id":"932","load_amount":"$2000.00","time":"2000-01-03T09:00:00Z"}
+{"id":"1503","customer_id":"932","load_amount":"$500.00","time":"2000-01-03T10:00:00Z"}
+{"id":"1503","customer_id":"932","load_amount":"$500.00","time":"2000-01-03T10:00:00Z"}
+{"id":"1504","customer_id":"932","load_amount":"$499.00","time":"2000-01-03T23:59:58Z"}
+{"id":"1505","customer_id":"932","load_amount":"$1.00","time":"2000-01-03T23:59:59Z"}
+{"id":"1506","customer_id":"932","load_amount":"$5000.00","time":"2000-01-04T00:00:00Z"}
