@@ -51,6 +51,9 @@ class LoadServiceTest {
 	@Mock
 	private VelocityLimitService velocityLimitService;
 
+	@Mock
+	private VelocityLimitProfileService velocityLimitProfileService;
+
 	@InjectMocks
 	private LoadService loadService;
 
@@ -187,6 +190,19 @@ class LoadServiceTest {
 
 		loadService.process(LOAD_REQUEST, PROFILES);
 
+		verify(velocityLimitService).findDenialReason(10L, LOAD_REQUEST, PREMIUM_LIMITS);
+	}
+
+	@Test
+	void singleLoadUsesTheProfilesLoadedForItsRequest() {
+
+		when(velocityLimitProfileService.loadAll()).thenReturn(PROFILES);
+		Customer premiumCustomer = Customer.builder().id(10L).customerId("528").velocityLimitProfileId(2L).build();
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(premiumCustomer));
+
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+
+		assertThat(loadResponse).contains(new LoadResponse("15887", "528", true));
 		verify(velocityLimitService).findDenialReason(10L, LOAD_REQUEST, PREMIUM_LIMITS);
 	}
 

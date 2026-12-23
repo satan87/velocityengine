@@ -26,6 +26,8 @@ reviewer explicitly agrees to an exception.
   `customerAccount`, not `cstAcc`; `request`, not `req`; `message`, not `msg`.
 - Widely understood unit suffixes are acceptable, e.g. `ms` for milliseconds
   (`durationMs`).
+- Never use Java restricted identifiers as names (`record`, `var`, `yield`, `sealed`,
+  `permits`, `when`), Sonar rule S6213.
 - SQL names are not covered by this rule (constraint prefixes such as `pk_`,
   `fk_`, `ix_` are fine).
 
@@ -72,6 +74,20 @@ public record LoadRequest(
 
 - Class-level annotations are ordered by length, shortest first (also applies to
   controllers, services, configuration classes).
+
+## Access modifiers
+
+- Production code: every field, constant, constructor, method and nested type has an explicit
+  access modifier (`public`, `protected` or `private`); never package-private. Prefer the most
+  restrictive one that works.
+- Tests are the exception: JUnit 5 test classes and test methods stay package-private
+  (Sonar rule S5786 flags `public` on them).
+
+## Configuration
+
+- No hardcoded URIs or paths in Java code (Sonar rule S1075), except the mappings of controllers
+  (`@RequestMapping`, `@PostMapping`, ...). Put them in `application.properties` under the
+  `velocityengine.` prefix, bound to a `@ConfigurationProperties` record.
 
 ## Logging
 

@@ -1,35 +1,16 @@
 package ca.savoini.nicolas.integrationtests;
 
-import ca.savoini.nicolas.velocityengine.tracing.TracingFilter;
-import lombok.extern.slf4j.Slf4j;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.io.support.PropertiesLoaderUtils;
-import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 
-import javax.sql.DataSource;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Properties;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,38 +25,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>{@code SQL_Assert_*.properties}: a {@code query} returning one value, and the expected {@code result};</li>
  *   <li>{@code SQL_Cleaning_*.sql}: always run at the end, to put the database back as it was.</li>
  * </ul>
- * Files of the same kind run in file name order ({@code _01}, {@code _02}, ...).
+ * Files of the same kind run in file name order ({@code _01}, {@code _02}, ...). The shared scenario
+ * code lives in {@link AbstractIntegrationTest}.
  */
-@Slf4j
 class FileImportIntegrationTest extends AbstractIntegrationTest {
 
 	private static final String FILE_IMPORT_URL = "/api/file/file-import";
 	private static final String SCENARIO_ROOT = "classpath:integration-test/";
-	private static final String EXPECTED_OUTPUT_FILE = "expected_output.txt";
-
-	private final ResourcePatternResolver resourceResolver = new PathMatchingResourcePatternResolver();
-
-	@Autowired
-	private WebApplicationContext webApplicationContext;
-
-	@Autowired
-	private TracingFilter tracingFilter;
-
-	@Autowired
-	private DataSource dataSource;
-
-	@Autowired
-	private JdbcTemplate jdbcTemplate;
-
-	private MockMvc mockMvc;
-
-	@BeforeEach
-	void setUp() {
-
-		mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
-				.addFilters(tracingFilter)
-				.build();
-	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("scenarios")
@@ -113,57 +69,5 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 				Arguments.of("LOAD_WEEKLY_AMOUNT_ACROSS_YEAR", "input_weekly_amount_across_year.txt", 200),
 				Arguments.of("LOAD_HOME_TASK_FULL_FILE", "input_home_task_full_file.txt", 200)
 		);
-	}
-
-	private void runScripts(String pattern) throws IOException {
-
-		for (Resource script : sortedResources(pattern)) {
-			new ResourceDatabasePopulator(script).execute(dataSource);
-		}
-	}
-
-	/**
-	 * Compares the response body with {@code expected_output.txt}, line by line, when the
-	 * scenario has one. Trailing empty lines are ignored on both sides.
-	 */
-	private void assertExpectedOutput(String location, String responseBody) throws IOException {
-
-		Resource expectedOutputFile = resourceResolver.getResource(location);
-		if (!expectedOutputFile.exists()) {
-			return;
-		}
-		List<String> expectedLines = nonEmptyLines(expectedOutputFile.getContentAsString(StandardCharsets.UTF_8));
-		List<String> actualLines = nonEmptyLines(responseBody);
-		log.info("Expected output check [file={}, expectedLines={}, actualLines={}]", expectedOutputFile.getFilename(), expectedLines.size(), actualLines.size());
-		assertThat(actualLines).as(expectedOutputFile.getFilename()).containsExactlyElementsOf(expectedLines);
-	}
-
-	private static List<String> nonEmptyLines(String content) {
-
-		return content.lines()
-				.map(String::strip)
-				.filter(line -> !line.isEmpty())
-				.toList();
-	}
-
-	private void runAsserts(String pattern) throws IOException {
-
-		for (Resource assertFile : sortedResources(pattern)) {
-			Properties properties = PropertiesLoaderUtils.loadProperties(assertFile);
-			String query = properties.getProperty("query");
-			String expectedResult = properties.getProperty("result");
-			assertThat(query).as("'query' in %s", assertFile.getFilename()).isNotBlank();
-			assertThat(expectedResult).as("'result' in %s", assertFile.getFilename()).isNotNull();
-			String actualResult = jdbcTemplate.queryForObject(query, String.class);
-			log.info("SQL assert [file={}, query={}, result={}, expectedResult={}]", assertFile.getFilename(), query, actualResult, expectedResult);
-			assertThat(actualResult).as(assertFile.getFilename()).isEqualTo(expectedResult);
-		}
-	}
-
-	private List<Resource> sortedResources(String pattern) throws IOException {
-
-		return Arrays.stream(resourceResolver.getResources(pattern))
-				.sorted(Comparator.comparing(Resource::getFilename))
-				.toList();
 	}
 }

@@ -15,7 +15,8 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * One inbound HTTP request, written by the request-logging filter.
+ * One inbound HTTP request with its response, written once by the request-logging filter
+ * when the request completes.
  * Audit columns are managed by the database and are not mapped.
  */
 @Entity
@@ -76,13 +77,4 @@ public class InboundRequestLog {
 
 	@Column(name = "duration_ms")
 	private Long durationMs;
-
-	/** Records the response once the request has been handled. */
-	public void complete(Short responseStatus, String responseBody, Instant completedAt) {
-
-		this.responseStatus = responseStatus;
-		this.responseBody = responseBody;
-		this.completedAt = completedAt;
-		this.durationMs = completedAt.toEpochMilli() - receivedAt.toEpochMilli();
-	}
 }

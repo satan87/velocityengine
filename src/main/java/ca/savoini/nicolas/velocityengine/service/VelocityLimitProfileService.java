@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class VelocityLimitProfileService {
 
-	static final String DEFAULT_PROFILE_CODE = "DEFAULT";
+	private static final String DEFAULT_PROFILE_CODE = "DEFAULT";
 
 	private final VelocityLimitProfileRepository velocityLimitProfileRepository;
 

@@ -90,7 +90,7 @@ public class LoadRequestParser {
 	}
 
 	/** Raw JSON shape: every field is read as text, then validated above. */
-	record LoadPayload(
+	private record LoadPayload(
 			@JsonProperty("id") String id,
 			@JsonProperty("customer_id") String customerId,
 			@JsonProperty("load_amount") String loadAmount,

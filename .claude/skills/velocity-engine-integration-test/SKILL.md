@@ -1,6 +1,6 @@
 ---
 name: velocity-engine-integration-test
-description: Create or update a data-driven integration test scenario for the Velocity Engine file import (folder of input file, SQL prepare/assert/cleaning files, method source entry).
+description: Create or update a data-driven integration test scenario for the Velocity Engine file import or single-load API (folder of input file or request, SQL prepare/assert/cleaning files, method source entry).
 ---
 
 # Velocity Engine: create or update an integration test scenario
@@ -83,6 +83,20 @@ result=3
    `Arguments.of("<SCENARIO_FOLDER>", "<input file name>", <expected HTTP status>)`.
 9. Tell the user how to run it (run `FileImportIntegrationTest`; each scenario appears under its
    folder name) and list the files created.
+
+## API scenarios (single load)
+
+Same principles, different runner and root folder:
+
+- Runner: `ApiImportIntegrationTest` (`POST /api/load`); shared scenario code is in `AbstractIntegrationTest`.
+- Scenarios: `src/test/resources/integration-test-api/<API_SCENARIO_FOLDER>/`, folder names start with `API_`
+  and are **36 characters at most**: the runner sends the folder name as the `trace_id` header.
+- `request.json`: the request body (one load attempt, same format as a file line), sent as `application/json`.
+- `expected_output.txt` (optional): the expected response body. Empty file for `204 No Content`.
+  No file for error responses (problem details): check them with an assert on `inbound_request_log.response_body`.
+- Find the scenario's log row with `WHERE trace_id = '<API_SCENARIO_FOLDER>'`; cleaning deletes it the same way.
+- Register it in `scenarios()` of `ApiImportIntegrationTest`: `Arguments.of("<API_SCENARIO_FOLDER>", <expected HTTP status>)`.
+- Expected statuses: 200 accepted or denied, 204 ignored duplicate, 400 invalid or malformed request.
 
 ## Steps: update a scenario
 
