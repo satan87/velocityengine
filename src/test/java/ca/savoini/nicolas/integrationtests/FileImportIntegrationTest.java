@@ -106,7 +106,8 @@ class FileImportIntegrationTest extends AbstractIntegrationTest {
 				Arguments.of("LOAD_DUPLICATE_ID_SAME_CUSTOMER", "input_duplicate_id_same_customer.txt", 200),
 				Arguments.of("LOAD_DAILY_COUNT_EXCEEDED", "input_daily_count_exceeded.txt", 200),
 				Arguments.of("LOAD_CUSTOM_PROFILE_DAILY_COUNT", "input_custom_profile_daily_count.txt", 200),
-				Arguments.of("LOAD_DAILY_AMOUNT_EXCEEDED", "input_daily_amount_exceeded.txt", 200)
+				Arguments.of("LOAD_DAILY_AMOUNT_EXCEEDED", "input_daily_amount_exceeded.txt", 200),
+				Arguments.of("LOAD_DAILY_AMOUNT_EXCEEDED_2", "input_daily_amount_exceeded_2.txt", 200)
 		);
 	}
 
