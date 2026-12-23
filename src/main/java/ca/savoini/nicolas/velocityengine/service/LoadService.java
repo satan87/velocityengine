@@ -30,20 +30,6 @@ public class LoadService {
 	private final CustomerRepository customerRepository;
 	private final FundLoadRepository fundLoadRepository;
 	private final VelocityLimitService velocityLimitService;
-	private final VelocityLimitProfileService velocityLimitProfileService;
-
-	/**
-	 * Decides one load attempt on its own (e.g. from the API): loads the limit profiles, then
-	 * decides the load like {@link #process(LoadRequest, VelocityLimitProfiles)}.
-	 * <p>
-	 * {@code @Transactional} here too: the call to the other method does not go through the
-	 * Spring proxy, so its annotation would not apply.
-	 */
-	@Transactional
-	public Optional<LoadResponse> process(LoadRequest loadRequest) {
-
-		return process(loadRequest, velocityLimitProfileService.loadAll());
-	}
 
 	/**
 	 * Decides one load attempt.

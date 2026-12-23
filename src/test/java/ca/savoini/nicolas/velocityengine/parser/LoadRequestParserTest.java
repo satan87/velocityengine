@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,5 +110,56 @@ class LoadRequestParserTest {
 
 		return "{\"id\":\"" + id + "\",\"customer_id\":\"" + customerId
 				+ "\",\"load_amount\":\"" + loadAmount + "\",\"time\":\"" + time + "\"}";
+	}
+
+	@Test
+	void listIsParsedInInputOrder() {
+
+		List<LoadRequest> loadRequests = loadRequestParser.parseList("["
+				+ line("1", "528", "$10.00", "2000-01-01T00:00:00Z") + ","
+				+ line("2", "273", "$20.00", "2000-01-01T01:00:00Z") + "]");
+
+		assertThat(loadRequests).extracting(LoadRequest::loadId).containsExactly("1", "2");
+		assertThat(loadRequests.get(1).loadAmount()).isEqualByComparingTo("20.00");
+	}
+
+	@Test
+	void emptyListIsParsed() {
+
+		assertThat(loadRequestParser.parseList("[]")).isEmpty();
+	}
+
+	@Test
+	void listThatIsNotAnArrayIsRejected() {
+
+		assertThatThrownBy(() -> loadRequestParser.parseList(line("1", "528", "$10.00", "2000-01-01T00:00:00Z")))
+				.isInstanceOf(InvalidLoadRequestException.class)
+				.hasMessage("Load list must be a JSON array");
+	}
+
+	@Test
+	void malformedListIsRejected() {
+
+		assertThatThrownBy(() -> loadRequestParser.parseList("[{\"id\":"))
+				.isInstanceOf(InvalidLoadRequestException.class)
+				.hasMessage("Load list is not valid JSON");
+	}
+
+	@Test
+	void invalidItemIsRejectedWithItsPosition() {
+
+		assertThatThrownBy(() -> loadRequestParser.parseList("["
+				+ line("1", "528", "$10.00", "2000-01-01T00:00:00Z") + ","
+				+ line("2", "528", "$-5.00", "2000-01-01T01:00:00Z") + "]"))
+				.isInstanceOf(InvalidLoadRequestException.class)
+				.hasMessageStartingWith("loads[1]: load_amount must be positive");
+	}
+
+	@Test
+	void itemThatIsNotAnObjectIsRejectedWithItsPosition() {
+
+		assertThatThrownBy(() -> loadRequestParser.parseList("[\"15887\"]"))
+				.isInstanceOf(InvalidLoadRequestException.class)
+				.hasMessage("loads[0]: must be a JSON object");
 	}
 }

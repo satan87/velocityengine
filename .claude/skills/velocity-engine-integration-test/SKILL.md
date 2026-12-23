@@ -84,19 +84,23 @@ result=3
 9. Tell the user how to run it (run `FileImportIntegrationTest`; each scenario appears under its
    folder name) and list the files created.
 
-## API scenarios (single load)
+## API scenarios (single load and load list)
 
 Same principles, different runner and root folder:
 
-- Runner: `ApiImportIntegrationTest` (`POST /api/load`); shared scenario code is in `AbstractIntegrationTest`.
+- Runner: `ApiImportIntegrationTest` (`POST /api/load` and `POST /api/loads`); shared scenario code is in `AbstractIntegrationTest`.
 - Scenarios: `src/test/resources/integration-test-api/<API_SCENARIO_FOLDER>/`, folder names start with `API_`
   and are **36 characters at most**: the runner sends the folder name as the `trace_id` header.
-- `request.json`: the request body (one load attempt, same format as a file line), sent as `application/json`.
+- `request.json`: the request body, sent as `application/json`: one load attempt (same format as a file line)
+  for `/api/load`, a JSON array of them for `/api/loads`.
 - `expected_output.txt` (optional): the expected response body. Empty file for `204 No Content`.
   No file for error responses (problem details): check them with an assert on `inbound_request_log.response_body`.
 - Find the scenario's log row with `WHERE trace_id = '<API_SCENARIO_FOLDER>'`; cleaning deletes it the same way.
-- Register it in `scenarios()` of `ApiImportIntegrationTest`: `Arguments.of("<API_SCENARIO_FOLDER>", <expected HTTP status>)`.
-- Expected statuses: 200 accepted or denied, 204 ignored duplicate, 400 invalid or malformed request.
+- Register it in `scenarios()` of `ApiImportIntegrationTest`: `Arguments.of("<API_SCENARIO_FOLDER>", LOAD_URL or LOAD_LIST_URL, <expected HTTP status>)`.
+- Expected statuses: 200 accepted or denied, 204 ignored duplicate (single load only), 400 invalid or
+  malformed request. The load list is answered as one JSON array on one line (duplicates get no
+  entry); a list out of chronological order, too long, or with an invalid item is rejected with 400
+  before any load is processed.
 
 ## Steps: update a scenario
 
