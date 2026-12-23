@@ -79,12 +79,18 @@ public abstract class AbstractIntegrationTest {
 
 	protected MockMvc mockMvc;
 
+	/** Same filters as {@link #mockMvc}, but sends no API key: for API key checks. */
+	protected MockMvc mockMvcWithoutApiKey;
+
 	@BeforeEach
 	void setUpMockMvc() {
 
 		mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
 				.addFilters(tracingFilter, inboundRequestLogFilter, apiKeyFilter)
 				.defaultRequest(get("/").header(ApiKeyFilter.API_KEY_HEADER, apiKeyProperties.value()))
+				.build();
+		mockMvcWithoutApiKey = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+				.addFilters(tracingFilter, inboundRequestLogFilter, apiKeyFilter)
 				.build();
 	}
 

@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>{@code SQL_Prepare_*.sql}: run before the HTTP call;</li>
  *   <li>{@code request.json}: the request body, sent as {@code application/json};</li>
+ *   <li>{@code no_api_key} (optional, empty marker file): send the request without the API key;</li>
  *   <li>{@code expected_output.txt} (optional): the expected response body;</li>
  *   <li>{@code SQL_Assert_*.properties}: a {@code query} returning one value, and the expected {@code result};</li>
  *   <li>{@code SQL_Cleaning_*.sql}: always run at the end, to put the database back as it was.</li>
@@ -35,6 +37,7 @@ class ApiImportIntegrationTest extends AbstractIntegrationTest {
 	private static final String LOAD_LIST_URL = "/api/loads";
 	private static final String SCENARIO_ROOT = "classpath:integration-test-api/";
 	private static final String REQUEST_FILE = "request.json";
+	private static final String NO_API_KEY_MARKER = "no_api_key";
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("scenarios")
@@ -44,7 +47,8 @@ class ApiImportIntegrationTest extends AbstractIntegrationTest {
 		try {
 			runScripts(scenarioPath + "SQL_Prepare_*.sql");
 			Resource requestFile = resourceResolver.getResource(scenarioPath + REQUEST_FILE);
-			MvcResult result = mockMvc.perform(post(url)
+			MockMvc client = resourceResolver.getResource(scenarioPath + NO_API_KEY_MARKER).exists() ? mockMvcWithoutApiKey : mockMvc;
+			MvcResult result = client.perform(post(url)
 							.header(TraceContext.TRACE_ID_HEADER, folder)
 							.contentType(MediaType.APPLICATION_JSON)
 							.content(requestFile.getContentAsByteArray()))
@@ -66,6 +70,7 @@ class ApiImportIntegrationTest extends AbstractIntegrationTest {
 				Arguments.of("API_LOAD_DUPLICATE", LOAD_URL, 204),
 				Arguments.of("API_LOAD_INVALID_AMOUNT", LOAD_URL, 400),
 				Arguments.of("API_LOAD_MALFORMED_JSON", LOAD_URL, 400),
+				Arguments.of("API_LOAD_NO_API_KEY", LOAD_URL, 401),
 				Arguments.of("API_LOADS_PROCESSED", LOAD_LIST_URL, 200),
 				Arguments.of("API_LOADS_EMPTY", LOAD_LIST_URL, 200),
 				Arguments.of("API_LOADS_NOT_CHRONOLOGICAL", LOAD_LIST_URL, 400),

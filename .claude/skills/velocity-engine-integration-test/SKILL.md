@@ -90,7 +90,8 @@ Same principles, different runner and root folder:
 
 - Runner: `ApiImportIntegrationTest` (`POST /api/load` and `POST /api/loads`); shared scenario code is in `AbstractIntegrationTest`,
   whose `mockMvc` sends the valid API key on every request (file and API scenarios alike). API key checks
-  themselves live in `ApiKeyIntegrationTest`, not in scenarios.
+  themselves live in `ApiKeyIntegrationTest`; a scenario can also send no key by adding an empty
+  `no_api_key` marker file to its folder (expected status 401, empty `expected_output.txt`).
 - Scenarios: `src/test/resources/integration-test-api/<API_SCENARIO_FOLDER>/`, folder names start with `API_`
   and are **36 characters at most**: the runner sends the folder name as the `trace_id` header.
 - `request.json`: the request body, sent as `application/json`: one load attempt (same format as a file line)
