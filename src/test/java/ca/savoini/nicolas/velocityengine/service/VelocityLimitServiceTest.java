@@ -1,6 +1,7 @@
 package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
+import ca.savoini.nicolas.velocityengine.dto.LoadTotals;
 import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.enums.DenialReason;
 import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
@@ -17,7 +18,6 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,7 +36,7 @@ class VelocityLimitServiceTest {
 	@Test
 	void loadIsWithinLimitsWhenFewerThanThreeAcceptedLoadsToday() {
 
-		when(fundLoadRepository.countLoads(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(2L);
+		givenAcceptedToday(2L, "200.00");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-03T12:00:00Z"), LIMITS)).isEmpty();
 	}
@@ -44,27 +44,31 @@ class VelocityLimitServiceTest {
 	@Test
 	void fourthLoadOfTheDayIsDeniedForDailyCount() {
 
-		when(fundLoadRepository.countLoads(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(3L);
+		givenAcceptedToday(3L, "300.00");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-03T12:00:00Z"), LIMITS))
 				.contains(DenialReason.DAILY_COUNT);
 	}
 
 	@Test
-	void dailyCountUsesTheUtcDayOfTheLoad() {
+	void dailyTotalsUseTheUtcDayOfTheLoad() {
+
+		givenAcceptedToday(0L, null);
 
 		velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-03T23:59:59Z"), LIMITS);
 
-		verify(fundLoadRepository).countLoads(CUSTOMER_ID, LoadStatus.ACCEPTED,
+		verify(fundLoadRepository).findLoadTotals(CUSTOMER_ID, LoadStatus.ACCEPTED,
 				Instant.parse("2000-01-03T00:00:00Z"), Instant.parse("2000-01-04T00:00:00Z"));
 	}
 
 	@Test
 	void loadAtMidnightBelongsToTheNewDay() {
 
+		givenAcceptedToday(0L, null);
+
 		velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-04T00:00:00Z"), LIMITS);
 
-		verify(fundLoadRepository).countLoads(CUSTOMER_ID, LoadStatus.ACCEPTED,
+		verify(fundLoadRepository).findLoadTotals(CUSTOMER_ID, LoadStatus.ACCEPTED,
 				Instant.parse("2000-01-04T00:00:00Z"), Instant.parse("2000-01-05T00:00:00Z"));
 	}
 
@@ -72,7 +76,7 @@ class VelocityLimitServiceTest {
 	void dailyCountLimitComesFromTheProfile() {
 
 		VelocityLimits twoLoadsPerDay = new VelocityLimits(new BigDecimal("5000.00"), new BigDecimal("20000.00"), 2);
-		when(fundLoadRepository.countLoads(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(2L);
+		givenAcceptedToday(2L, "200.00");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-03T12:00:00Z"), twoLoadsPerDay))
 				.contains(DenialReason.DAILY_COUNT);
@@ -81,7 +85,7 @@ class VelocityLimitServiceTest {
 	@Test
 	void loadReachingExactlyTheDailyAmountLimitIsAccepted() {
 
-		when(fundLoadRepository.sumLoadAmounts(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(new BigDecimal("4900.00"));
+		givenAcceptedToday(1L, "4900.00");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("100.00", "2000-01-03T12:00:00Z"), LIMITS)).isEmpty();
 	}
@@ -89,7 +93,7 @@ class VelocityLimitServiceTest {
 	@Test
 	void loadGoingOverTheDailyAmountLimitIsDenied() {
 
-		when(fundLoadRepository.sumLoadAmounts(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(new BigDecimal("4900.01"));
+		givenAcceptedToday(1L, "4900.01");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("100.00", "2000-01-03T12:00:00Z"), LIMITS))
 				.contains(DenialReason.DAILY_AMOUNT);
@@ -98,36 +102,36 @@ class VelocityLimitServiceTest {
 	@Test
 	void firstLoadOfTheDayOverTheDailyAmountLimitIsDenied() {
 
+		givenAcceptedToday(0L, null);
+
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("5000.01", "2000-01-03T12:00:00Z"), LIMITS))
 				.contains(DenialReason.DAILY_AMOUNT);
-	}
-
-	@Test
-	void dailyAmountUsesTheUtcDayOfTheLoad() {
-
-		velocityLimitService.findDenialReason(CUSTOMER_ID, loadAt("2000-01-03T23:59:59Z"), LIMITS);
-
-		verify(fundLoadRepository).sumLoadAmounts(CUSTOMER_ID, LoadStatus.ACCEPTED,
-				Instant.parse("2000-01-03T00:00:00Z"), Instant.parse("2000-01-04T00:00:00Z"));
 	}
 
 	@Test
 	void dailyAmountLimitComesFromTheProfile() {
 
 		VelocityLimits thousandPerDay = new VelocityLimits(new BigDecimal("1000.00"), new BigDecimal("20000.00"), 3);
+		givenAcceptedToday(0L, null);
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("1000.01", "2000-01-03T12:00:00Z"), thousandPerDay))
 				.contains(DenialReason.DAILY_AMOUNT);
 	}
 
 	@Test
-	void dailyAmountIsCheckedBeforeDailyCountAndStopsTheChecks() {
+	void dailyAmountIsReportedBeforeDailyCountWhenBothFail() {
 
-		when(fundLoadRepository.sumLoadAmounts(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any())).thenReturn(new BigDecimal("4950.00"));
+		givenAcceptedToday(3L, "4950.00");
 
 		assertThat(velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("100.00", "2000-01-03T12:00:00Z"), LIMITS))
 				.contains(DenialReason.DAILY_AMOUNT);
-		verify(fundLoadRepository, never()).countLoads(any(), any(), any(), any());
+	}
+
+	private void givenAcceptedToday(Long loadCount, String loadAmount) {
+
+		BigDecimal amount = loadAmount == null ? null : new BigDecimal(loadAmount);
+		when(fundLoadRepository.findLoadTotals(eq(CUSTOMER_ID), eq(LoadStatus.ACCEPTED), any(), any()))
+				.thenReturn(new LoadTotals(loadCount, amount));
 	}
 
 	private static LoadRequest loadAt(String time) {

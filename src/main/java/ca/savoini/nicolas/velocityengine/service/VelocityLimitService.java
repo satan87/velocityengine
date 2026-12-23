@@ -1,6 +1,7 @@
 package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
+import ca.savoini.nicolas.velocityengine.dto.LoadTotals;
 import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.enums.DenialReason;
 import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
@@ -11,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -35,28 +35,25 @@ public class VelocityLimitService {
 	public Optional<DenialReason> findDenialReason(Long customerId, LoadRequest loadRequest, VelocityLimits limits) {
 
 		Instant startOfDay = loadRequest.loadTime().truncatedTo(ChronoUnit.DAYS);
-		Instant startOfNextDay = startOfDay.plus(1, ChronoUnit.DAYS);
-		if (exceedsDailyAmount(customerId, loadRequest.loadAmount(), startOfDay, startOfNextDay, limits.dailyAmountLimit())) {
+		LoadTotals acceptedToday = fundLoadRepository.findLoadTotals(customerId, LoadStatus.ACCEPTED,
+				startOfDay, startOfDay.plus(1, ChronoUnit.DAYS));
+		if (exceedsDailyAmount(acceptedToday, loadRequest.loadAmount(), limits.dailyAmountLimit())) {
 			return Optional.of(DenialReason.DAILY_AMOUNT);
 		}
 		// Weekly amount check goes here, between daily amount and daily count.
-		if (exceedsDailyCount(customerId, startOfDay, startOfNextDay, limits.dailyCountLimit())) {
+		if (exceedsDailyCount(acceptedToday, limits.dailyCountLimit())) {
 			return Optional.of(DenialReason.DAILY_COUNT);
 		}
 		return Optional.empty();
 	}
 
-	private boolean exceedsDailyAmount(Long customerId, BigDecimal loadAmount, Instant startOfDay, Instant startOfNextDay,
-									   BigDecimal dailyAmountLimit) {
+	private static boolean exceedsDailyAmount(LoadTotals acceptedToday, BigDecimal loadAmount, BigDecimal dailyAmountLimit) {
 
-		BigDecimal acceptedAmountToday = Objects.requireNonNullElse(
-				fundLoadRepository.sumLoadAmounts(customerId, LoadStatus.ACCEPTED, startOfDay, startOfNextDay), BigDecimal.ZERO);
-		return acceptedAmountToday.add(loadAmount).compareTo(dailyAmountLimit) > 0;
+		return acceptedToday.loadAmount().add(loadAmount).compareTo(dailyAmountLimit) > 0;
 	}
 
-	private boolean exceedsDailyCount(Long customerId, Instant startOfDay, Instant startOfNextDay, int dailyCountLimit) {
+	private static boolean exceedsDailyCount(LoadTotals acceptedToday, int dailyCountLimit) {
 
-		long acceptedLoadsToday = fundLoadRepository.countLoads(customerId, LoadStatus.ACCEPTED, startOfDay, startOfNextDay);
-		return acceptedLoadsToday >= dailyCountLimit;
+		return acceptedToday.loadCount() >= dailyCountLimit;
 	}
 }
