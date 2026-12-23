@@ -2,6 +2,8 @@ package ca.savoini.nicolas.integrationtests;
 
 import ca.savoini.nicolas.velocityengine.VelocityengineApplication;
 import ca.savoini.nicolas.velocityengine.requestlog.InboundRequestLogFilter;
+import ca.savoini.nicolas.velocityengine.security.ApiKeyFilter;
+import ca.savoini.nicolas.velocityengine.security.ApiKeyProperties;
 import ca.savoini.nicolas.velocityengine.tracing.TracingFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
  * Base class for all integration tests.
@@ -39,7 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * by scanning up the package tree.
  * <p>
  * Also holds what data-driven scenarios share: a {@link MockMvc} going through the same filters as
- * the application (tracing, then request log), and the scenario files ({@code SQL_Prepare_*.sql},
+ * the application (tracing, request log, API key) and sending the valid API key on every request,
+ * and the scenario files ({@code SQL_Prepare_*.sql},
  * {@code expected_output.txt}, {@code SQL_Assert_*.properties}, {@code SQL_Cleaning_*.sql}).
  * Files of the same kind run in file name order ({@code _01}, {@code _02}, ...).
  */
@@ -62,6 +66,12 @@ public abstract class AbstractIntegrationTest {
 	private InboundRequestLogFilter inboundRequestLogFilter;
 
 	@Autowired
+	private ApiKeyFilter apiKeyFilter;
+
+	@Autowired
+	private ApiKeyProperties apiKeyProperties;
+
+	@Autowired
 	private DataSource dataSource;
 
 	@Autowired
@@ -73,7 +83,8 @@ public abstract class AbstractIntegrationTest {
 	void setUpMockMvc() {
 
 		mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
-				.addFilters(tracingFilter, inboundRequestLogFilter)
+				.addFilters(tracingFilter, inboundRequestLogFilter, apiKeyFilter)
+				.defaultRequest(get("/").header(ApiKeyFilter.API_KEY_HEADER, apiKeyProperties.value()))
 				.build();
 	}
 

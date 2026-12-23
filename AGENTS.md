@@ -212,6 +212,15 @@ updated_user      VARCHAR(100)  NOT NULL DEFAULT current_user,
   Every other table stores the span id (first column after `id`) and links to the
   request through it.
 
+## Security
+
+- Every API call needs a valid `X-Api-Key` header (`ApiKeyFilter`); a missing or wrong key gets
+  401 with an empty body, never a message.
+- Filter order: tracing → request log → API key, so rejected calls are traced and logged.
+- The key is configured in `velocityengine.api-key.value`; production reads it from the
+  `VELOCITYENGINE_API_KEY` environment variable. Never write a real key in a committed file,
+  and never log it (the request log masks `X-Api-Key`).
+
 ## Tests
 
 ```
