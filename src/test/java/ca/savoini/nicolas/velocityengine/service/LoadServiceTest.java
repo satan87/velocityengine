@@ -2,6 +2,8 @@ package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
 import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimitProfiles;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.entity.Customer;
 import ca.savoini.nicolas.velocityengine.entity.FundLoad;
 import ca.savoini.nicolas.velocityengine.enums.DenialReason;
@@ -21,6 +23,7 @@ import org.slf4j.MDC;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +36,9 @@ import static org.mockito.Mockito.when;
 class LoadServiceTest {
 
 	private static final String SPAN_ID = "span-1";
+	private static final VelocityLimits DEFAULT_LIMITS = new VelocityLimits(new BigDecimal("5000.00"), new BigDecimal("20000.00"), 3);
+	private static final VelocityLimits PREMIUM_LIMITS = new VelocityLimits(new BigDecimal("10000.00"), new BigDecimal("50000.00"), 5);
+	private static final VelocityLimitProfiles PROFILES = new VelocityLimitProfiles(DEFAULT_LIMITS, Map.of(1L, DEFAULT_LIMITS, 2L, PREMIUM_LIMITS));
 	private static final LoadRequest LOAD_REQUEST = new LoadRequest(
 			"15887", "528", new BigDecimal("3318.47"), Instant.parse("2000-01-01T00:00:00Z"));
 
@@ -66,7 +72,7 @@ class LoadServiceTest {
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.empty());
 		when(customerRepository.save(any(Customer.class))).thenReturn(customer(10L, "528"));
 
-		loadService.process(LOAD_REQUEST);
+		loadService.process(LOAD_REQUEST, PROFILES);
 
 		ArgumentCaptor<Customer> savedCustomer = ArgumentCaptor.forClass(Customer.class);
 		verify(customerRepository).save(savedCustomer.capture());
@@ -78,7 +84,7 @@ class LoadServiceTest {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 
-		loadService.process(LOAD_REQUEST);
+		loadService.process(LOAD_REQUEST, PROFILES);
 
 		verify(customerRepository, never()).save(any(Customer.class));
 	}
@@ -88,7 +94,7 @@ class LoadServiceTest {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 
-		loadService.process(LOAD_REQUEST);
+		loadService.process(LOAD_REQUEST, PROFILES);
 
 		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
 		verify(fundLoadRepository).save(savedLoad.capture());
@@ -107,7 +113,7 @@ class LoadServiceTest {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 
-		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST, PROFILES);
 
 		assertThat(loadResponse).contains(new LoadResponse("15887", "528", true));
 	}
@@ -117,7 +123,7 @@ class LoadServiceTest {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 
-		loadService.process(LOAD_REQUEST);
+		loadService.process(LOAD_REQUEST, PROFILES);
 
 		verify(fundLoadRepository).existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED);
 	}
@@ -128,7 +134,7 @@ class LoadServiceTest {
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 		when(fundLoadRepository.existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED)).thenReturn(true);
 
-		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST, PROFILES);
 
 		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
 		verify(fundLoadRepository).save(savedLoad.capture());
@@ -141,9 +147,9 @@ class LoadServiceTest {
 	void loadBreakingALimitIsSavedAsDeniedWithTheReason() {
 
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
-		when(velocityLimitService.findDenialReason(10L, LOAD_REQUEST)).thenReturn(Optional.of(DenialReason.DAILY_COUNT));
+		when(velocityLimitService.findDenialReason(10L, LOAD_REQUEST, DEFAULT_LIMITS)).thenReturn(Optional.of(DenialReason.DAILY_COUNT));
 
-		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST);
+		Optional<LoadResponse> loadResponse = loadService.process(LOAD_REQUEST, PROFILES);
 
 		ArgumentCaptor<FundLoad> savedLoad = ArgumentCaptor.forClass(FundLoad.class);
 		verify(fundLoadRepository).save(savedLoad.capture());
@@ -158,9 +164,30 @@ class LoadServiceTest {
 		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
 		when(fundLoadRepository.existsByCustomerIdAndLoadIdAndStatusNot(10L, "15887", LoadStatus.IGNORED)).thenReturn(true);
 
-		loadService.process(LOAD_REQUEST);
+		loadService.process(LOAD_REQUEST, PROFILES);
 
-		verify(velocityLimitService, never()).findDenialReason(any(), any());
+		verify(velocityLimitService, never()).findDenialReason(any(), any(), any());
+	}
+
+	@Test
+	void customerWithoutProfileIsCheckedAgainstDefaultLimits() {
+
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(customer(10L, "528")));
+
+		loadService.process(LOAD_REQUEST, PROFILES);
+
+		verify(velocityLimitService).findDenialReason(10L, LOAD_REQUEST, DEFAULT_LIMITS);
+	}
+
+	@Test
+	void customerWithProfileIsCheckedAgainstItsProfileLimits() {
+
+		Customer premiumCustomer = Customer.builder().id(10L).customerId("528").velocityLimitProfileId(2L).build();
+		when(customerRepository.findByCustomerId("528")).thenReturn(Optional.of(premiumCustomer));
+
+		loadService.process(LOAD_REQUEST, PROFILES);
+
+		verify(velocityLimitService).findDenialReason(10L, LOAD_REQUEST, PREMIUM_LIMITS);
 	}
 
 	private static Customer customer(Long id, String customerId) {

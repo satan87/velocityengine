@@ -2,6 +2,8 @@ package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
 import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimitProfiles;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.entity.FileImport;
 import ca.savoini.nicolas.velocityengine.enums.FileStatus;
 import ca.savoini.nicolas.velocityengine.exception.InvalidLoadRequestException;
@@ -27,12 +29,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,6 +47,8 @@ import static org.mockito.Mockito.when;
 class FileImportServiceTest {
 
 	private static final String SPAN_ID = "span-1";
+	private static final VelocityLimitProfiles PROFILES = new VelocityLimitProfiles(
+			new VelocityLimits(new BigDecimal("5000.00"), new BigDecimal("20000.00"), 3), Map.of());
 
 	@Mock
 	private FileImportRepository fileImportRepository;
@@ -53,6 +59,9 @@ class FileImportServiceTest {
 	@Mock
 	private LoadService loadService;
 
+	@Mock
+	private VelocityLimitProfileService velocityLimitProfileService;
+
 	@InjectMocks
 	private FileImportService fileImportService;
 
@@ -61,6 +70,7 @@ class FileImportServiceTest {
 
 		MDC.put(TraceContext.SPAN_ID_KEY, SPAN_ID);
 		when(fileImportRepository.save(any(FileImport.class))).then(returnsFirstArg());
+		lenient().when(velocityLimitProfileService.loadAll()).thenReturn(PROFILES);
 	}
 
 	@AfterEach
@@ -79,7 +89,7 @@ class FileImportServiceTest {
 		assertThat(fileImport.getFileStatus()).isEqualTo(FileStatus.COMPLETED);
 		assertThat(fileImport.getTotalLines()).isZero();
 		assertThat(fileImport.getEndedAt()).isAfterOrEqualTo(fileImport.getStartedAt());
-		verify(loadService, never()).process(any());
+		verify(loadService, never()).process(any(), any());
 	}
 
 	@Test
@@ -99,8 +109,8 @@ class FileImportServiceTest {
 		LoadRequest secondRequest = loadRequest("2");
 		when(loadRequestParser.parse("line one")).thenReturn(firstRequest);
 		when(loadRequestParser.parse("line two")).thenReturn(secondRequest);
-		when(loadService.process(firstRequest)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
-		when(loadService.process(secondRequest)).thenReturn(Optional.of(new LoadResponse("2", "528", false)));
+		when(loadService.process(firstRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
+		when(loadService.process(secondRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("2", "528", false)));
 
 		List<LoadResponse> loadResponses = fileImportService.importFile(file("input.txt", "line one\nline two\n"));
 
@@ -119,7 +129,7 @@ class FileImportServiceTest {
 		LoadRequest duplicateRequest = loadRequest("1");
 		when(loadRequestParser.parse("line one")).thenReturn(firstRequest);
 		when(loadRequestParser.parse("line one again")).thenReturn(duplicateRequest);
-		when(loadService.process(firstRequest))
+		when(loadService.process(firstRequest, PROFILES))
 				.thenReturn(Optional.of(new LoadResponse("1", "528", true)))
 				.thenReturn(Optional.empty());
 
@@ -133,11 +143,26 @@ class FileImportServiceTest {
 	}
 
 	@Test
+	void velocityLimitProfilesAreLoadedOnceForTheWholeFile() {
+
+		LoadRequest firstRequest = loadRequest("1");
+		LoadRequest secondRequest = loadRequest("2");
+		when(loadRequestParser.parse("line one")).thenReturn(firstRequest);
+		when(loadRequestParser.parse("line two")).thenReturn(secondRequest);
+		when(loadService.process(firstRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
+		when(loadService.process(secondRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("2", "528", true)));
+
+		fileImportService.importFile(file("input.txt", "line one\nline two\n"));
+
+		verify(velocityLimitProfileService, times(1)).loadAll();
+	}
+
+	@Test
 	void blankLinesAreSkippedAndNotCounted() {
 
 		LoadRequest loadRequest = loadRequest("1");
 		when(loadRequestParser.parse("line one")).thenReturn(loadRequest);
-		when(loadService.process(loadRequest)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
+		when(loadService.process(loadRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("1", "528", true)));
 
 		fileImportService.importFile(file("input.txt", "\n   \nline one\n\n"));
 
@@ -151,7 +176,7 @@ class FileImportServiceTest {
 		LoadRequest validRequest = loadRequest("2");
 		when(loadRequestParser.parse("bad line")).thenThrow(new InvalidLoadRequestException("Load request is not valid JSON"));
 		when(loadRequestParser.parse("good line")).thenReturn(validRequest);
-		when(loadService.process(validRequest)).thenReturn(Optional.of(new LoadResponse("2", "528", true)));
+		when(loadService.process(validRequest, PROFILES)).thenReturn(Optional.of(new LoadResponse("2", "528", true)));
 
 		List<LoadResponse> loadResponses = fileImportService.importFile(file("input.txt", "bad line\ngood line\n"));
 
@@ -194,7 +219,7 @@ class FileImportServiceTest {
 
 		LoadRequest loadRequest = loadRequest("1");
 		when(loadRequestParser.parse("line one")).thenReturn(loadRequest);
-		when(loadService.process(loadRequest)).thenThrow(new IllegalStateException("database down"));
+		when(loadService.process(loadRequest, PROFILES)).thenThrow(new IllegalStateException("database down"));
 
 		assertThatThrownBy(() -> fileImportService.importFile(file("input.txt", "line one\n")))
 				.isInstanceOf(IllegalStateException.class);

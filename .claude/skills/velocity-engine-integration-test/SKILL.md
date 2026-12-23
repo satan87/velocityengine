@@ -62,7 +62,10 @@ result=3
 
 - Cleaning must remove everything the scenario created: rows from prepare scripts and rows
   created by the import itself.
-- Delete children before parents (foreign keys): `fund_load` before `customer`; `file_import` independently.
+- Delete children before parents (foreign keys): `fund_load` before `customer`, `customer` before a
+  test `velocity_limit_profile`; `file_import` independently.
+- Never delete or change the `DEFAULT` velocity limit profile (seeded by Flyway); create a
+  dedicated test profile in a `SQL_Prepare_*` script instead.
 - Scope deletes to the scenario (file name, customer ids used in the input) rather than truncating tables.
 
 ## Steps: create a scenario

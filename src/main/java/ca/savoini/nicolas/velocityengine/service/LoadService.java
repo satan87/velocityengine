@@ -2,6 +2,8 @@ package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
 import ca.savoini.nicolas.velocityengine.dto.LoadResponse;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimitProfiles;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.entity.Customer;
 import ca.savoini.nicolas.velocityengine.entity.FundLoad;
 import ca.savoini.nicolas.velocityengine.enums.DenialReason;
@@ -35,11 +37,12 @@ public class LoadService {
 	 * Steps: lock or create the customer, ignore duplicates, check the velocity limits,
 	 * then record the load as ACCEPTED or DENIED.
 	 *
+	 * @param velocityLimitProfiles snapshot of all limit profiles, loaded once by the caller
 	 * @return the decision, or empty when the load is a duplicate (same load id already
 	 * decided for this customer): duplicates are recorded as IGNORED and get no response
 	 */
 	@Transactional
-	public Optional<LoadResponse> process(LoadRequest loadRequest) {
+	public Optional<LoadResponse> process(LoadRequest loadRequest, VelocityLimitProfiles velocityLimitProfiles) {
 
 		Customer customer = findOrCreateCustomer(loadRequest.customerId());
 		if (isDuplicate(customer, loadRequest)) {
@@ -48,7 +51,8 @@ public class LoadService {
 					loadRequest.loadId(), loadRequest.customerId());
 			return Optional.empty();
 		}
-		Optional<DenialReason> denialReason = velocityLimitService.findDenialReason(customer.getId(), loadRequest);
+		VelocityLimits limits = velocityLimitProfiles.limitsFor(customer.getVelocityLimitProfileId());
+		Optional<DenialReason> denialReason = velocityLimitService.findDenialReason(customer.getId(), loadRequest, limits);
 		if (denialReason.isPresent()) {
 			saveLoad(customer, loadRequest, LoadStatus.DENIED, denialReason.get());
 			log.info("Load denied [loadId={}, customerId={}, loadAmount={}, denialReason={}]",

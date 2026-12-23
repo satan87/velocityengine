@@ -1,0 +1,3 @@
+{"id":"1201","customer_id":"920","load_amount":"$100.00","time":"2000-01-03T08:00:00Z"}
+{"id":"1202","customer_id":"920","load_amount":"$100.00","time":"2000-01-03T12:00:00Z"}
+{"id":"1203","customer_id":"920","load_amount":"$100.00","time":"2000-01-03T16:00:00Z"}

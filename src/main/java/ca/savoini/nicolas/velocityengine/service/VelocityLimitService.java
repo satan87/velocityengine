@@ -1,6 +1,7 @@
 package ca.savoini.nicolas.velocityengine.service;
 
 import ca.savoini.nicolas.velocityengine.dto.LoadRequest;
+import ca.savoini.nicolas.velocityengine.dto.VelocityLimits;
 import ca.savoini.nicolas.velocityengine.enums.DenialReason;
 import ca.savoini.nicolas.velocityengine.enums.LoadStatus;
 import ca.savoini.nicolas.velocityengine.repository.FundLoadRepository;
@@ -17,31 +18,31 @@ import java.util.Optional;
  * Rules are checked in the order of the home task: daily amount, weekly amount, daily count.
  * The first rule that fails is the denial reason and the remaining rules are not checked.
  * Only ACCEPTED loads count toward the limits. Days end at midnight UTC.
+ * Limit values come from the customer's velocity limit profile.
  */
 @Service
 @RequiredArgsConstructor
 public class VelocityLimitService {
 
-	static final int MAXIMUM_LOADS_PER_DAY = 3;
-
 	private final FundLoadRepository fundLoadRepository;
 
 	/**
+	 * @param limits the limits of the customer's velocity limit profile
 	 * @return the first limit this load would break, or empty when the load is within all limits
 	 */
-	public Optional<DenialReason> findDenialReason(Long customerId, LoadRequest loadRequest) {
+	public Optional<DenialReason> findDenialReason(Long customerId, LoadRequest loadRequest, VelocityLimits limits) {
 
-		if (exceedsDailyCount(customerId, loadRequest.loadTime())) {
+		if (exceedsDailyCount(customerId, loadRequest.loadTime(), limits.dailyCountLimit())) {
 			return Optional.of(DenialReason.DAILY_COUNT);
 		}
 		return Optional.empty();
 	}
 
-	private boolean exceedsDailyCount(Long customerId, Instant loadTime) {
+	private boolean exceedsDailyCount(Long customerId, Instant loadTime, int dailyCountLimit) {
 
 		Instant startOfDay = loadTime.truncatedTo(ChronoUnit.DAYS);
 		long acceptedLoadsToday = fundLoadRepository.countLoads(
 				customerId, LoadStatus.ACCEPTED, startOfDay, startOfDay.plus(1, ChronoUnit.DAYS));
-		return acceptedLoadsToday >= MAXIMUM_LOADS_PER_DAY;
+		return acceptedLoadsToday >= dailyCountLimit;
 	}
 }

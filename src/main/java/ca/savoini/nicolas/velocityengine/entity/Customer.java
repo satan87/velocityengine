@@ -32,4 +32,8 @@ public class Customer {
 	@NotNull
 	@Column(name = "customer_id", length = 50, unique = true)
 	private String customerId;
+
+	/** Velocity limit profile of the customer; null means the DEFAULT profile. */
+	@Column(name = "velocity_limit_profile_id")
+	private Long velocityLimitProfileId;
 }
