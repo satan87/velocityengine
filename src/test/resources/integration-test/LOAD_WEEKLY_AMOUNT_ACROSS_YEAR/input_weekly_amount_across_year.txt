@@ -1,0 +1,7 @@
+{"id":"1701","customer_id":"941","load_amount":"$5000.00","time":"2026-12-27T12:00:00Z"}
+{"id":"1702","customer_id":"941","load_amount":"$5000.00","time":"2026-12-28T12:00:00Z"}
+{"id":"1703","customer_id":"941","load_amount":"$5000.00","time":"2026-12-29T12:00:00Z"}
+{"id":"1704","customer_id":"941","load_amount":"$5000.00","time":"2026-12-31T23:59:59Z"}
+{"id":"1705","customer_id":"941","load_amount":"$5000.00","time":"2027-01-01T00:00:00Z"}
+{"id":"1706","customer_id":"941","load_amount":"$0.01","time":"2027-01-03T23:59:59Z"}
+{"id":"1707","customer_id":"941","load_amount":"$5000.00","time":"2027-01-04T00:00:00Z"}

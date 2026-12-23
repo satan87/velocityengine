@@ -191,6 +191,17 @@ class VelocityLimitServiceTest {
 				Instant.parse("2000-01-10T00:00:00Z"), Instant.parse("2000-01-17T00:00:00Z"));
 	}
 
+	@Test
+	void weekCanSpanTwoMonthsAndTwoYears() {
+
+		givenNoAcceptedLoads();
+
+		velocityLimitService.findDenialReason(CUSTOMER_ID, loadOf("100.00", "2027-01-01T00:00:00Z"), LIMITS);
+
+		verify(fundLoadRepository).findLoadTotals(CUSTOMER_ID, LoadStatus.ACCEPTED,
+				Instant.parse("2026-12-28T00:00:00Z"), Instant.parse("2027-01-04T00:00:00Z"));
+	}
+
 	// Rule order: daily amount, weekly amount, daily count
 
 	@Test

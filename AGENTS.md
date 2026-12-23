@@ -17,6 +17,8 @@ reviewer explicitly agrees to an exception.
   `feature/<short-description>` (e.g. `feature/duplicates`, `feature/daily-count-limit`).
 - A branch is merged into `main` only after review, with its unit and integration tests passing.
 - A step that depends on an unmerged step branches from it; merge them in order.
+- Leave changes uncommitted on the branch for review: commit only after the user
+  has reviewed them and asks for the commit.
 
 ## Naming
 
