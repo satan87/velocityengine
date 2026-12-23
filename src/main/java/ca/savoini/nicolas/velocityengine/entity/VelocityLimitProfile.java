@@ -2,8 +2,6 @@ package ca.savoini.nicolas.velocityengine.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
@@ -16,7 +14,8 @@ import java.math.BigDecimal;
 
 /**
  * A set of velocity limits shared by the customers assigned to it.
- * Audit columns are managed by the database and are not mapped.
+ * Reference data: rows are created by Flyway scripts, not by the application, so the id
+ * has no generation strategy. Audit columns are managed by the database and are not mapped.
  */
 @Entity
 @Getter
@@ -27,7 +26,6 @@ import java.math.BigDecimal;
 public class VelocityLimitProfile {
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
 	@NotNull
